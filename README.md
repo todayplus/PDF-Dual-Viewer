@@ -1,4 +1,4 @@
-# PDF 듀얼뷰어 (PDF-Dual-Viewer) v1.3.1
+# PDF 듀얼뷰어 (PDF-Dual-Viewer) v1.4.0
 
 특허 실무용 로컬 PDF 뷰어. 본원과 인용발명 여러 건을 나란히 띄워 놓고 하이라이트·비교·대비표 작업을 한다.
 
@@ -6,6 +6,7 @@
 
 - 창 2개 기본, 최대 6개까지 확장 (단일 / 좌우 / 상하 / 격자 배치, 경계선 드래그로 크기 조절)
 - 창마다 탭, 페이지 미리보기, 목차, 하이라이트 목록
+- 탭 닫기·복원(위쪽 띠 '탭 닫기'): 열린 탭을 창별 체크박스로 골라 닫기·모두 닫기, 최근 닫은 탭을 골라 원래 창·보던 쪽·저장 안 한 표시까지 다시 열기, Ctrl Shift T (v1.4.0)
 - 미리보기 패널: 창마다 켜고 끄기(창 번호 옆 아이콘, T), 모든 창 한꺼번에(위쪽 띠 '미리보기', Shift T) (v1.3.1)
 - 창 순서 바꾸기: 창 머리(번호·파일 이름)를 끌어 다른 창 앞뒤에 놓기, 탭은 끌어서 순서 변경·다른 창으로 이동 (v1.3.0)
 - 하이라이트·밑줄·취소선 + 라벨·메모 → PDF 표준 주석으로 저장 (다른 뷰어에서도 보임)
@@ -25,6 +26,7 @@
 | `src/js/10-geom.js` | 텍스트 좌표, 주석(pdf-lib) 읽기·쓰기 |
 | `src/js/20-pane.js` | 창(Pane)·탭(Tab), 렌더링, 하이라이트 편집, 검색 |
 | `src/js/30-features.js` | 번호 이동, 용어, 비교, 대비표, 추출·병합, OCR |
+| `src/js/40-tabs.js` | 탭 닫기·복원 패널 |
 | `src/js/50-ui.js` | 창 배치, 단축키, 초기화 |
 | `build.mjs` | 빌드 스크립트 (단일 HTML / 호스팅용 / Electron용) |
 | `electron/` | 윈도우 앱 (main.js, preload.js, installer.nsi, 아이콘) |
@@ -39,7 +41,7 @@ node build.mjs              # dist/local/PDF 듀얼뷰어.html, dist/artifact/, 
 cd electron
 npm install
 npm run pack                # release/win-unpacked (electron-builder, dir 타깃)
-npm run installer           # makensis로 PDF-Dual-Viewer-Setup-1.3.1.exe 생성
+npm run installer           # makensis로 PDF-Dual-Viewer-Setup-1.4.0.exe 생성
 ```
 
 - 설치 프로그램은 사용자 단위 설치(%LOCALAPPDATA%\Programs\PDFDualViewer)이고, PDF 파일 연결을 등록한다.

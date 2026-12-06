@@ -42,6 +42,7 @@ kbd{font:13px/1.2 var(--f);color:var(--mute);border:1px solid var(--line);border
 <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></symbol>
 <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 6.5h6l2 2.2h10V19H3z"/></symbol>
 <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+<symbol id="i-tabx" viewBox="0 0 24 24"><path d="M3 18.5v-12A1.5 1.5 0 0 1 4.5 5h5.2l1.8 3h8A1.5 1.5 0 0 1 21 9.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z"/><path d="M9.8 11.3l4.4 4.4M14.2 11.3l-4.4 4.4"/></symbol>
 <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></symbol>
 <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></symbol>
 <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
@@ -109,12 +110,20 @@ kbd{font:13px/1.2 var(--f);color:var(--mute);border:1px solid var(--line);border
   <button class="tg" id="b-compare" aria-pressed="false" title="두 문서 비교 — 바뀐 글자 표시"><svg class="i"><use href="#i-compare"/></svg><span class="lbl">비교</span></button>
   <button class="tg" id="b-terms" aria-pressed="false" title="구성요소 용어를 색으로 표시"><svg class="i"><use href="#i-tag"/></svg><span class="lbl">용어</span></button>
   <button class="tg" id="b-table" title="구성 번호로 대비표 만들기"><svg class="i"><use href="#i-table"/></svg><span class="lbl">대비표</span></button>
+  <button class="tg" id="b-tabs" aria-pressed="false" title="탭 닫기·복원 — 열린 탭을 골라 닫거나 모두 닫고, 닫은 탭을 다시 열기"><svg class="i"><use href="#i-tabx"/></svg><span class="lbl">탭 닫기</span><b class="nb" title="다시 열 수 있는 닫은 탭" hidden></b></button>
   <span class="grow"></span>
   <button class="tg ic" id="b-night" aria-pressed="false" title="페이지 어둡게 보기" aria-label="페이지 어둡게 보기"><svg class="i"><use href="#i-moon"/></svg></button>
   <button class="tg ic" id="b-help" title="사용법과 단축키" aria-label="사용법과 단축키"><svg class="i"><use href="#i-help"/></svg></button>
 </header>
 
 <div id="cmpbar" hidden><span class="cb-t"></span><span class="grow"></span><button class="ib" data-c="prev" title="이전 바뀐 곳 (P)"><svg class="i"><use href="#i-up"/></svg></button><span class="cb-c"></span><button class="ib" data-c="next" title="다음 바뀐 곳 (N)"><svg class="i"><use href="#i-down"/></svg></button><button class="btn sm" data-c="list">목록</button><button class="btn sm" data-c="mark">표시로 남기기</button><button class="btn sm" data-c="again">다시 비교</button><button class="ib" data-c="end" title="비교 끝내기"><svg class="i"><use href="#i-x"/></svg></button></div>
+<aside id="tabpanel" hidden aria-label="탭 닫기·복원">
+  <div class="tp-h"><b>탭 닫기 · 복원</b><span class="grow"></span><button class="ib sm" data-xa="close" title="닫기 (Esc)" aria-label="닫기"><svg class="i"><use href="#i-x"/></svg></button></div>
+  <div class="xp-st"><label class="xp-ck"><input type="checkbox" class="xp-all" aria-label="열린 탭 모두 고르기"><b>열린 탭</b><span class="xp-n"></span></label><span class="grow"></span><button class="btn sm" data-xa="closesel">선택한 탭 닫기</button><button class="btn sm" data-xa="closeall">모두 닫기</button></div>
+  <div class="xp-list xp-open"></div>
+  <div class="xp-st"><label class="xp-ck"><input type="checkbox" class="xp-rall" aria-label="닫은 탭 모두 고르기"><b>최근 닫은 탭</b><span class="xp-rn"></span></label><span class="grow"></span><button class="btn sm pri" data-xa="restsel">선택 복원</button><button class="btn sm" data-xa="restall">모두 복원</button><button class="ib sm" data-xa="clear" title="목록 비우기" aria-label="목록 비우기"><svg class="i"><use href="#i-trash"/></svg></button></div>
+  <div class="xp-list xp-closed"></div>
+</aside>
 <aside id="termpanel" hidden aria-label="구성요소 용어">
   <div class="tp-h"><b>구성요소 용어</b><span class="grow"></span><button class="btn sm" data-tp="clear">모두 지우기</button><button class="ib sm" data-tp="close" title="닫기"><svg class="i"><use href="#i-x"/></svg></button></div>
   <form class="tp-add"><input class="tp-in" placeholder="용어 입력 후 Enter (예: 래치 핀)" aria-label="용어"><button class="btn sm pri">추가</button></form>
@@ -283,6 +292,28 @@ html.dragging,html.dragging *{cursor:grabbing!important;user-select:none!importa
 .cb-p{display:inline-grid;place-items:center;min-width:20px;height:20px;border-radius:5px;background:var(--pink);color:#fff;font-size:13px;font-weight:700}
 .cmpsel select,.topts select{height:32px;max-width:280px;padding:0 6px;border:1px solid var(--line);border-radius:6px;background:var(--side)}
 .cb-c{min-width:74px;text-align:center;font-variant-numeric:tabular-nums;font-weight:600}
+#tabpanel{position:fixed;z-index:46;width:min(500px,calc(100vw - 16px));max-height:calc(100vh - 70px);display:flex;flex-direction:column;background:var(--chrome);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);overflow:hidden}
+#tabpanel[hidden]{display:none}
+.top .nb{min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--pink);color:#fff;font-size:11px;font-weight:700;display:inline-grid;place-items:center;font-variant-numeric:tabular-nums}
+.top .nb[hidden]{display:none}
+.top [aria-pressed=true] .nb{background:#fff;color:var(--pink)}
+#tabpanel .btn:disabled,#tabpanel .ib:disabled{opacity:.4;cursor:default;pointer-events:none}
+.xp-st{display:flex;align-items:center;gap:6px;padding:7px 10px;background:var(--side);border-bottom:1px solid var(--line);flex-wrap:wrap}
+.xp-ck{display:flex;align-items:center;gap:7px;cursor:pointer;white-space:nowrap}.xp-ck b{font-size:14px}
+.xp-n,.xp-rn{color:var(--mute);font-size:13px}
+.xp-list{overflow:auto;padding:4px 6px 8px;max-height:36vh;min-height:36px}
+.xp-open{border-bottom:1px solid var(--line)}
+.xp-g+.xp-g{margin-top:2px;border-top:1px dashed var(--line)}
+.xp-gh{display:flex;align-items:center;gap:7px;padding:7px 4px 3px;font-size:13px;font-weight:600;cursor:pointer}
+.xp-pno{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 4px;border-radius:5px;background:var(--hover);color:var(--mute);font-size:12px;font-weight:700}.xp-pno.on{background:var(--pink);color:#fff}
+.xp-row{display:flex;align-items:center;gap:6px;padding:0 2px 0 22px;border-radius:7px}
+.xp-closed .xp-row{padding-left:4px}
+.xp-row:hover{background:var(--hover)}
+.xp-row label{display:flex;align-items:center;gap:7px;flex:1;min-width:0;padding:5px 0;cursor:pointer}
+.xp-nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
+.xp-meta{display:inline-flex;align-items:center;gap:5px;flex:none;color:var(--mute);font-size:12px;font-weight:400;white-space:nowrap}
+.xp-empty{margin:10px 8px;color:var(--mute);font-size:13px}
+#tabpanel input[type=checkbox]{width:16px;height:16px;margin:0;flex:none;accent-color:var(--pink);cursor:pointer}
 #termpanel{position:fixed;z-index:45;right:12px;top:96px;width:min(460px,calc(100vw - 24px));max-height:calc(100vh - 120px);display:flex;flex-direction:column;background:var(--chrome);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow)}
 .tp-h,.tp-foot{display:flex;align-items:center;gap:6px;padding:8px 10px}.tp-h{border-bottom:1px solid var(--line)}.tp-foot{border-top:1px solid var(--line)}
 .tp-add{display:flex;gap:6px;padding:8px 10px}.tp-in{flex:1;height:32px;padding:0 10px;border:1px solid var(--line);border-radius:7px;background:var(--side)}

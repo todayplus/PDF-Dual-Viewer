@@ -260,7 +260,7 @@ function toggleSync() {
 }
 function setNight(v) { S.night = v; LS.set('night', v); document.documentElement.classList.toggle('night', v); $('#b-night').setAttribute('aria-pressed', v); }
 function showHelp() {
-  const rows = [['Ctrl O', '파일 열기 (새 탭)'], ['Ctrl S / Ctrl Shift S', '저장 / 다른 이름으로 저장'], ['Ctrl F', '검색 (선택한 글자로 바로 검색)'], ['G', '쪽·식별번호·청구항 입력칸으로 이동 (12 → 12쪽, 0012 → [0012], c3 → 청구항 3)'], ['Ctrl Z / Ctrl Y', '실행 취소 / 다시 실행'], ['Ctrl + / Ctrl − / Ctrl 0', '확대 / 축소 / 폭 맞춤 (Ctrl+휠도 가능)'], ['H', '바로 칠하기 켜기·끄기'], ['A', '영역(사각형) 표시'], ['1 ~ 5', '선택한 글자를 해당 색으로 칠하기 (선택 없으면 색만 바꿈)'], ['S', '동기 스크롤 켜기·끄기'], ['N / P', '비교 중 다음 / 이전 바뀐 곳'], ['T / Shift T', '이 창의 미리보기 패널 열기·닫기 / 모든 창 한꺼번에 (위쪽 띠의 미리보기 버튼과 같음)'], ['[ / ]', '이전 창 / 다음 창으로 이동'], ['창 추가 / 닫기', '위쪽 띠의 − 2창 + 로 최대 6개 (파일 여러 개를 한꺼번에 열면 창이 자동으로 늘어납니다)'], ['창 순서 바꾸기', '창 머리의 번호·파일 이름을 끌어 다른 창의 앞(왼쪽·위)이나 뒤(오른쪽·아래)에 놓기 — 한 창 보기에서는 위쪽 띠의 창 번호를 끌기, 더보기 메뉴의 "창 순서 앞으로/뒤로"도 가능'], ['탭 옮기기', '탭을 끌어 순서를 바꾸거나, 다른 창에 놓아 그 창으로 옮기기 (Esc로 취소)'], ['← / →', '이전 쪽 / 다음 쪽'], ['Ctrl·Shift + 썸네일', '여러 쪽 골라 추출'], ['Delete', '고른 표시 지우기'], ['Esc', '팝업·검색·모드 닫기']];
+  const rows = [['Ctrl O', '파일 열기 (새 탭)'], ['탭 닫기 (위쪽 띠)', '열린 탭을 창별로 체크해 닫거나 모두 닫기 · 최근 닫은 탭을 골라 원래 창·보던 쪽으로 다시 열기'], ['Ctrl Shift T', '마지막으로 닫은 탭 다시 열기 (윈도우 앱)'], ['Ctrl S / Ctrl Shift S', '저장 / 다른 이름으로 저장'], ['Ctrl F', '검색 (선택한 글자로 바로 검색)'], ['G', '쪽·식별번호·청구항 입력칸으로 이동 (12 → 12쪽, 0012 → [0012], c3 → 청구항 3)'], ['Ctrl Z / Ctrl Y', '실행 취소 / 다시 실행'], ['Ctrl + / Ctrl − / Ctrl 0', '확대 / 축소 / 폭 맞춤 (Ctrl+휠도 가능)'], ['H', '바로 칠하기 켜기·끄기'], ['A', '영역(사각형) 표시'], ['1 ~ 5', '선택한 글자를 해당 색으로 칠하기 (선택 없으면 색만 바꿈)'], ['S', '동기 스크롤 켜기·끄기'], ['N / P', '비교 중 다음 / 이전 바뀐 곳'], ['T / Shift T', '이 창의 미리보기 패널 열기·닫기 / 모든 창 한꺼번에 (위쪽 띠의 미리보기 버튼과 같음)'], ['[ / ]', '이전 창 / 다음 창으로 이동'], ['창 추가 / 닫기', '위쪽 띠의 − 2창 + 로 최대 6개 (파일 여러 개를 한꺼번에 열면 창이 자동으로 늘어납니다)'], ['창 순서 바꾸기', '창 머리의 번호·파일 이름을 끌어 다른 창의 앞(왼쪽·위)이나 뒤(오른쪽·아래)에 놓기 — 한 창 보기에서는 위쪽 띠의 창 번호를 끌기, 더보기 메뉴의 "창 순서 앞으로/뒤로"도 가능'], ['탭 옮기기', '탭을 끌어 순서를 바꾸거나, 다른 창에 놓아 그 창으로 옮기기 (Esc로 취소)'], ['← / →', '이전 쪽 / 다음 쪽'], ['Ctrl·Shift + 썸네일', '여러 쪽 골라 추출'], ['Delete', '고른 표시 지우기'], ['Esc', '팝업·검색·모드 닫기']];
   if (NATIVE) rows.splice(1, 0, ['Ctrl W / Ctrl Tab', '탭 닫기 / 다음 탭']);
   dialog({ title: '사용법과 단축키', wide: true, html: `<table class="keys">${rows.map(([k, v]) => `<tr><td><kbd>${esc(k)}</kbd></td><td>${esc(v)}</td></tr>`).join('')}</table><p class="tip"><b>표시 저장</b> — 형광·밑줄·취소선과 메모·구성 번호는 표준 PDF 주석으로 파일 안에 들어가 아크로뱃·엣지에서도 보이고, 다시 열면 이 앱에서 계속 고칠 수 있습니다. 저장 전 작업은 이 PC에 자동 보관됩니다.</p><p class="tip"><b>대비표</b> — 표시를 누르고 구성 번호(1, 1-2…)를 넣으면 양쪽 문서의 같은 번호끼리 한 줄로 짝지어집니다. 용어 하이라이트 결과도 넣을 수 있습니다.</p><p class="tip"><b>보안</b> — 파일과 글자 인식은 모두 이 PC 안에서 처리되며 어디에도 전송되지 않습니다.</p>` });
 }
@@ -294,6 +294,7 @@ function init() {
   $('#b-compare').onclick = () => S.cmp ? endCompare() : compareDialog();
   $('#b-terms').onclick = () => $('#termpanel').hidden ? openTermPanel() : closeTermPanel();
   $('#b-table').onclick = () => tableDialog(0);
+  initTabPanel();
   const cb = $('#cmpbar');
   cb.onclick = e => { const a = e.target.closest('[data-c]')?.dataset.c; if (!a || !S.cmp) return; if (a === 'prev') gotoChange(S.cmp.idx - 1); else if (a === 'next') gotoChange(S.cmp.idx + 1); else if (a === 'list') changeList(); else if (a === 'mark') changesToHighlights(); else if (a === 'again') compareDialog(); else if (a === 'end') endCompare(); };
   const tp = $('#termpanel');
@@ -357,7 +358,7 @@ function init() {
   document.addEventListener('dragover', e => e.preventDefault());
   document.addEventListener('drop', e => e.preventDefault());
 
-  window.PDV = { panes, S, addPane, removePane, movePane, applyLayout, jumpTo, runCompare, tableRows, xlsx, addTerm, runOcr, ocrPage, buildIndex, endCompare, gotoChange, changesToHighlights, termsToHighlights, openPaths };
+  window.PDV = { panes, S, addPane, removePane, movePane, closeTabs, restoreClosed, applyLayout, jumpTo, runCompare, tableRows, xlsx, addTerm, runOcr, ocrPage, buildIndex, endCompare, gotoChange, changesToHighlights, termsToHighlights, openPaths };
   if (NATIVE) {
     S.recent = LS.get('recentNative', []).map(x => ({ name: x.name, native: x.native, path: '' }));
     const ld = LS.get('lastDirNative', null); if (ld) showLastDir({ name: baseName(ld), native: ld });
@@ -372,9 +373,10 @@ function init() {
 function firstRun() { if (!LS.get('seen', false)) { LS.set('seen', true); openSamples(); } }
 function onKey(e) {
   const P = panes[S.active], mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
-  if (e.key === 'Escape') { if ($('#dlg').open) return; hidePops(); closeMenus(); if (S.mode) setMode(null); else if (!P.sbar.hidden) P.closeSearch(); return; }
+  if (e.key === 'Escape') { if ($('#dlg').open) return; if (!$('#tabpanel').hidden) { closeTabPanel(); return; } hidePops(); closeMenus(); if (S.mode) setMode(null); else if (!P.sbar.hidden) P.closeSearch(); return; }
   if (mod && !e.altKey) {
-    if (k === 's') { e.preventDefault(); P.save(e.shiftKey); }
+    if (k === 't' && e.shiftKey) { e.preventDefault(); restoreClosed(S.closed.slice(0, 1)); }
+    else if (k === 's') { e.preventDefault(); P.save(e.shiftKey); }
     else if (k === 'o') { e.preventDefault(); pickFiles(P); }
     else if (k === 'f') { e.preventDefault(); const t = getSelection().toString().replace(/\s+/g, ' ').trim(); const sp = panes.find(p => p.view.contains(getSelection().anchorNode)); (sp || P).openSearch(t && t.length < 120 ? t : null); }
     else if ((k === 'z' || k === 'y') && !typing(e)) { e.preventDefault(); if (k === 'y' || e.shiftKey) P.redo(); else P.undo(); }

@@ -166,6 +166,7 @@ class Pane {
 
   /* --- tabs --- */
   renderTabbar() {
+    tabPanelChanged();
     this.tabbar.hidden = this.tabs.length < 2;
     this.tabbar.innerHTML = this.tabs.map(t => `<div class="tb1${t === this.t ? ' on' : ''}" data-tab="${t.id}" title="${esc((t.entry?.path || '') + t.name)}&#10;끌어서 순서 바꾸기 · 다른 창에 놓으면 그 창으로 옮김"><span class="tn1">${esc(t.name)}</span>${t.dirty ? '<i class="tdot"></i>' : ''}<button class="tx" data-x="${t.id}" title="탭 닫기" aria-label="탭 닫기">${icon('x', 'sm')}</button></div>`).join('') + `<button class="tadd" title="새 탭으로 파일 열기" aria-label="새 탭으로 파일 열기">${icon('plus', 'sm')}</button>`;
   }
@@ -232,6 +233,7 @@ class Pane {
   }
   async closeTab(t, force = false) {
     if (!force && t.dirty && !(await this.confirmDiscard(t))) return false;
+    rememberClosed(t, this);
     const k = this.tabs.indexOf(t);
     if (t === this.t) { const nx = this.tabs[k + 1] || this.tabs[k - 1]; if (nx) this.switchTo(nx); else { t.pagesEl.remove(); t.thumbsEl.remove(); this.t = null; this.showEmpty(true); this.sbar.hidden = true; this.afterSwitch(); } }
     this.tabs.splice(k, 1);
@@ -260,7 +262,7 @@ class Pane {
     if (!entry) return null;
     const ex = this.findTab(entry); if (ex) { this.switchTo(ex); return ex; }
     let t = this.t && !this.t.doc && !this.t.loading ? this.t : this.newTab(entry);
-    t.entry = entry; t.loading = true; this.renderTabbar();
+    t.entry = entry; t.loading = true; t.restoreSnap = opts.snap || null; this.renderTabbar();
     this.showLoad('파일 읽는 중…');
     try {
       const bytes = await readEntry(entry);
@@ -314,6 +316,7 @@ class Pane {
       const oc = await IDB.get('ocr:' + t.fp);
       if (oc?.pages) { for (const [i, tc] of oc.pages) if (t.pages[i]) t.ocr.set(+i, tc); t.ocrLangs = oc.langs; }
     }
+    if (t.restoreSnap) { t.hls = t.restoreSnap.hls.map(h => ({ ...h })); t.removed = new Set(t.restoreSnap.removed || []); t.dirty = true; t.restoreSnap = null; }
     if (t.entry.isNew) t.dirty = true;
     if (t === this.t) {
       this.showEmpty(false);

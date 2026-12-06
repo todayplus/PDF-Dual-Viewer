@@ -5,7 +5,7 @@ Unicode true
 
 !define APPNAME "PDF 듀얼뷰어"
 !define APPID "PDFDualViewer"
-!define VERSION "1.3.1"
+!define VERSION "1.4.0"
 !define EXE "PDFDualViewer.exe"
 !define PROGID "PDFDualViewer.pdf"
 !define SRC "release\win-unpacked"
