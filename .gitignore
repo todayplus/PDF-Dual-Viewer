@@ -1,0 +1,9 @@
+node_modules/
+dist/
+electron/app/
+electron/release/
+electron/node_modules/
+t/*.png
+*.zip
+*.exe
+.DS_Store

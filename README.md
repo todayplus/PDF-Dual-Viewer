@@ -1,0 +1,48 @@
+# PDF 듀얼뷰어 (PDF-Dual-Viewer) v1.2.0
+
+특허 실무용 로컬 PDF 뷰어. 본원과 인용발명 여러 건을 나란히 띄워 놓고 하이라이트·비교·대비표 작업을 한다.
+
+## 기능
+
+- 창 2개 기본, 최대 6개까지 확장 (단일 / 좌우 / 상하 / 격자 배치, 경계선 드래그로 크기 조절)
+- 창마다 탭, 페이지 미리보기, 목차, 하이라이트 목록
+- 하이라이트·밑줄·취소선 + 라벨·메모 → PDF 표준 주석으로 저장 (다른 뷰어에서도 보임)
+- 식별번호 [0012] / 청구항 N 바로가기 (다른 창도 같은 번호로 이동)
+- 두 문서 비교 (청구항 범위 또는 전체, 단어·글자 단위 차이 표시)
+- 청구항 구성요소 용어 일괄 하이라이트 (창별 등장 횟수)
+- 대비표 작성 → 엑셀(.xlsx) / 클립보드
+- 스캔 PDF OCR (한국어·영어, 오프라인)
+- 페이지 추출·병합, 폴더 열기, 최근 파일, 동기 스크롤, 야간 모드
+
+## 폴더 구성
+
+| 경로 | 내용 |
+|---|---|
+| `src/index.html` | 화면 구조와 CSS |
+| `src/js/00-util.js` | 공통 도구, 파일 열기·저장, PDF.js 설정 |
+| `src/js/10-geom.js` | 텍스트 좌표, 주석(pdf-lib) 읽기·쓰기 |
+| `src/js/20-pane.js` | 창(Pane)·탭(Tab), 렌더링, 하이라이트 편집, 검색 |
+| `src/js/30-features.js` | 번호 이동, 용어, 비교, 대비표, 추출·병합, OCR |
+| `src/js/50-ui.js` | 창 배치, 단축키, 초기화 |
+| `build.mjs` | 빌드 스크립트 (단일 HTML / 호스팅용 / Electron용) |
+| `electron/` | 윈도우 앱 (main.js, preload.js, installer.nsi, 아이콘) |
+| `t/` | 자동 테스트(Playwright) 스크립트와 테스트용 PDF |
+
+## 빌드
+
+```bash
+npm install                 # 프로젝트 루트
+node build.mjs              # dist/local/PDF 듀얼뷰어.html, dist/artifact/, electron/app/index.html 생성
+
+cd electron
+npm install
+npm run pack                # release/win-unpacked (electron-builder, dir 타깃)
+npm run installer           # makensis로 PDF-Dual-Viewer-Setup-1.2.0.exe 생성
+```
+
+- 설치 프로그램은 사용자 단위 설치(%LOCALAPPDATA%\Programs\PDFDualViewer)이고, PDF 파일 연결을 등록한다.
+- 기본 PDF 앱 지정은 설치 마지막 화면에서 열리는 Windows 설정에서 고른다.
+
+## 사용 라이브러리
+
+pdfjs-dist 4.10.38, pdf-lib 1.17.1, diff-match-patch 1.0.5, tesseract.js 7.0.0 + tesseract.js-core 6.1.2 (kor/eng 학습 데이터), Electron 45, electron-builder 26, NSIS 3.09

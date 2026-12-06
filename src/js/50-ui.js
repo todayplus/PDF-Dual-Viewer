@@ -1,0 +1,272 @@
+/* ---------- popovers ---------- */
+function place(pop, x, y) {
+  const w = pop.offsetWidth, h = pop.offsetHeight; let T = y;
+  if (T + h > innerHeight - 8) T = y - h - 44;
+  pop.style.left = clamp(x - w / 2, 8, innerWidth - w - 8) + 'px'; pop.style.top = clamp(T, 8, innerHeight - h - 8) + 'px';
+}
+function markKinds(pop, k) { $$('[data-k]', pop).forEach(b => b.setAttribute('aria-pressed', b.dataset.k === k)); }
+function showSelPop(P) {
+  const sel = getSelection(); if (!sel.rangeCount) return;
+  const rs = sel.getRangeAt(0).getClientRects(), last = rs[rs.length - 1]; if (!last) return;
+  const pop = $('#selpop'); S.selPane = P; $('#hlpop').hidden = true; pop.hidden = false;
+  $('[data-a=find]', pop).hidden = !P.others.some(q => q.doc);
+  markKinds(pop, S.kind);
+  place(pop, last.right, last.bottom + 10);
+}
+function showHlPop(P, h, ev) {
+  hidePops();
+  S.hlCur = { P, h }; selId = h.id; P.drawHls(P.t, h.page); P.renderList();
+  const pop = $('#hlpop');
+  $('.memo', pop).value = h.note || ''; $('.lbl', pop).value = h.label || '';
+  $$('.sw', pop).forEach((b, k) => b.classList.toggle('on', colorName(h.rgb) === COLORS[k].name));
+  markKinds(pop, h.k || 'hl');
+  $('.ptxt', pop).textContent = h.text || (h.area ? '영역 표시' : '');
+  pop.hidden = false; place(pop, ev.clientX, ev.clientY + 16);
+}
+function hidePops() {
+  $('#selpop').hidden = true;
+  if (!$('#hlpop').hidden) {
+    $('#hlpop').hidden = true; const c = S.hlCur; S.hlCur = null;
+    if (c && selId === c.h.id) { selId = null; if (c.P.t) { c.P.drawHls(c.P.t, c.h.page); c.P.renderList(); } }
+  }
+}
+function closeMenus() { panes.forEach(p => { p.closeMenu(); p.mmenu.hidden = true; }); }
+
+/* ---------- global UI ---------- */
+function setActive(i) {
+  if (S.active === i && panes[i]?.el.classList.contains('active')) return;
+  S.active = clamp(i, 0, panes.length - 1); panes.forEach(p => p.el.classList.toggle('active', p.i === S.active));
+  $$('#pswitch [data-ps]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.ps === S.active));
+  updTitle();
+}
+function updTitle() {
+  const P = panes[S.active]; if (!P) return;
+  const dirty = panes.some(p => p.tabs.some(t => t.dirty));
+  document.title = (dirty ? '● ' : '') + (P.t?.doc ? P.t.name + ' — ' : '') + 'PDF 듀얼뷰어';
+  NATIVE?.setDirty?.(dirty);
+}
+/* ---------- panes: count, layout, dividers ---------- */
+const gridCols = N => N <= 2 ? N : N <= 4 ? 2 : 3;
+function sizes() { const N = panes.length; if (!Array.isArray(S.sizes) || S.sizes.length !== N || S.sizes.some(v => !(v > 0))) S.sizes = Array(N).fill(1); return S.sizes; }
+function effLayout() { const N = panes.length; if (N === 1) return '1'; if (innerWidth < 720 && S.layout !== '1') return N > 2 ? '1' : 'v'; return S.layout; }
+function applyLayout() {
+  const m = $('#panes'), N = panes.length, lay = effLayout(), sz = sizes();
+  m.className = 'panes lay-' + lay;
+  const key = lay + N;
+  if (m._key !== key) {
+    m._key = key;
+    $$('.split', m).forEach(x => x.remove());
+    panes.forEach(P => m.append(P.el));
+    if (lay === 'h' || lay === 'v') panes.forEach((P, k) => { if (k < N - 1) P.el.after(makeSplit(k)); });
+  }
+  const tr = sz.map(v => `minmax(0,${v.toFixed(3)}fr)`).join(' 6px ');
+  panes.forEach(P => { P.el.style.gridColumn = ''; });
+  if (lay === 'h') { m.style.gridTemplateColumns = tr; m.style.gridTemplateRows = 'minmax(0,1fr)'; }
+  else if (lay === 'v') { m.style.gridTemplateRows = tr; m.style.gridTemplateColumns = 'minmax(0,1fr)'; }
+  else if (lay === 'g') {
+    const c = gridCols(N), r = Math.ceil(N / c), rem = N % c;
+    m.style.gridTemplateColumns = `repeat(${c},minmax(0,1fr))`; m.style.gridTemplateRows = `repeat(${r},minmax(0,1fr))`;
+    if (rem) panes[N - 1].el.style.gridColumn = `span ${c - rem + 1}`;
+  } else { m.style.gridTemplateColumns = 'minmax(0,1fr)'; m.style.gridTemplateRows = 'minmax(0,1fr)'; }
+  $$('[data-lay]').forEach(b => b.setAttribute('aria-pressed', b.dataset.lay === S.layout));
+  $('#pcount .pcn').textContent = `${N}창`;
+  $('#pcount [data-pc="-"]').disabled = N <= 1; $('#pcount [data-pc="+"]').disabled = N >= MAXP;
+  const sw = $('#pswitch'); sw.hidden = lay !== '1' || N < 2;
+  sw.innerHTML = panes.map(P => `<button data-ps="${P.i}" aria-pressed="${P.i === S.active}" title="창 ${P.i + 1}${P.t?.doc ? ' · ' + esc(P.t.name) : ''}">${P.i + 1}</button>`).join('');
+}
+function makeSplit(k) {
+  const sp = document.createElement('div'); sp.className = 'split'; sp.tabIndex = 0; sp.setAttribute('role', 'separator'); sp.title = '끌어서 크기 조절, 두 번 눌러 모두 같게';
+  const resize = (d) => { const sz = sizes(), a = sz[k] + d, b = sz[k + 1] - d, min = 0.12 * (sz[k] + sz[k + 1]); if (a < min || b < min) return; sz[k] = a; sz[k + 1] = b; applyLayout(); };
+  sp.addEventListener('pointerdown', e => {
+    sp.setPointerCapture(e.pointerId);
+    const m = $('#panes'), r = m.getBoundingClientRect(), vert = m.classList.contains('lay-v'), N = panes.length;
+    const frPx = sizes().reduce((a, b) => a + b, 0) / ((vert ? r.height : r.width) - 6 * (N - 1));
+    let last = vert ? e.clientY : e.clientX;
+    sp.onpointermove = ev => { const cur = vert ? ev.clientY : ev.clientX; resize((cur - last) * frPx); last = cur; };
+    sp.onpointerup = () => { sp.onpointermove = null; LS.set('sizes', S.sizes); };
+  });
+  sp.ondblclick = () => { S.sizes = null; LS.set('sizes', null); applyLayout(); };
+  sp.onkeydown = e => { const d = { ArrowLeft: -0.05, ArrowUp: -0.05, ArrowRight: 0.05, ArrowDown: 0.05 }[e.key]; if (d) { e.preventDefault(); resize(d * sizes().length); LS.set('sizes', S.sizes); } };
+  return sp;
+}
+function addPane(quiet) {
+  if (panes.length >= MAXP) { if (!quiet) toast(`창은 ${MAXP}개까지 열 수 있습니다`); return null; }
+  const P = new Pane(panes.length); panes.push(P);
+  S.n = panes.length; LS.set('npanes', S.n); S.sizes = null;
+  if (S.layout === '1' && !quiet) S.layout = panes.length > 3 ? 'g' : 'h';
+  applyLayout(); resetSyncBase();
+  if (!quiet) { setActive(P.i); toast(`창 ${P.i + 1}을(를) 추가했습니다`); }
+  return P;
+}
+async function removePane(P = panes[panes.length - 1]) {
+  if (panes.length <= 1 || !P) return;
+  const open = P.tabs.filter(t => t.doc), dirty = open.filter(t => t.dirty);
+  if (open.length) {
+    const v = await dialog({ title: `창 ${P.i + 1}을(를) 닫을까요?`, html: `<p>이 창에 열린 문서 ${open.length}개를 닫습니다.${dirty.length ? ` <b>PDF에 저장하지 않은 표시가 있는 문서 ${dirty.length}개</b>도 함께 닫힙니다(앱에 보관된 표시는 같은 파일을 다시 열면 복원됩니다).` : ''}</p>`, buttons: [{ label: '취소', value: null }, { label: '창 닫기', value: true, primary: true, danger: !!dirty.length }] });
+    if (!v) return;
+  }
+  for (const t of [...P.tabs]) await P.closeTab(t, true);
+  P.ro.disconnect(); P.el.remove();
+  panes.splice(panes.indexOf(P), 1); panes.forEach((q, k) => q.setIndex(k));
+  S.n = panes.length; LS.set('npanes', S.n); S.sizes = null;
+  $('#panes')._key = null; applyLayout(); resetSyncBase();
+  S.active = -1; setActive(Math.min(P.i, panes.length - 1));
+  if (S.cmp) updCmpBar();
+}
+function resetSyncBase() { S.syncBase = panes.map(p => { if (!p.doc) return 0; const q = p.getPos(); return Math.round(q.i + q.f); }); }
+function setMode(m) {
+  S.mode = m; const r = document.documentElement;
+  r.classList.toggle('mode-text', m === 'text'); r.classList.toggle('mode-area', m === 'area');
+  $('#b-mtext').setAttribute('aria-pressed', m === 'text'); $('#b-marea').setAttribute('aria-pressed', m === 'area');
+  if (m === 'text') { const P = panes.find(p => { const s = getSelection(); return s && !s.isCollapsed && p.view.contains(s.anchorNode); }); if (P) P.hlFromSelection(S.color); }
+  if (m) toast(m === 'text' ? `바로 칠하기: 글자를 드래그하면 바로 ${KIND_NAME[S.kind]} 표시됩니다 (H로 끄기)` : '영역 모드: 페이지 위를 드래그해 사각형으로 칠합니다 (A로 끄기)', 3000);
+}
+function setColor(i) { S.color = i; LS.set('color', i); $$('#swatches .sw').forEach((b, k) => b.setAttribute('aria-checked', k === i)); }
+function setKind(k) { S.kind = k; LS.set('kind', k); $$('#kinds [data-k]').forEach(b => b.setAttribute('aria-pressed', b.dataset.k === k)); markKinds($('#selpop'), k); }
+function toggleSync() {
+  S.sync = !S.sync; resetSyncBase();
+  $('#b-sync').setAttribute('aria-pressed', S.sync);
+  const off = new Set(S.syncBase.filter((v, k) => panes[k].doc));
+  toast(S.sync ? `동기 스크롤 켬 (${panes.filter(p => p.doc).length}개 창)` + (off.size > 1 ? ' — 지금 창마다 다른 쪽 차이를 그대로 유지합니다' : '') : '동기 스크롤 끔');
+}
+function setNight(v) { S.night = v; LS.set('night', v); document.documentElement.classList.toggle('night', v); $('#b-night').setAttribute('aria-pressed', v); }
+function showHelp() {
+  const rows = [['Ctrl O', '파일 열기 (새 탭)'], ['Ctrl S / Ctrl Shift S', '저장 / 다른 이름으로 저장'], ['Ctrl F', '검색 (선택한 글자로 바로 검색)'], ['G', '쪽·식별번호·청구항 입력칸으로 이동 (12 → 12쪽, 0012 → [0012], c3 → 청구항 3)'], ['Ctrl Z / Ctrl Y', '실행 취소 / 다시 실행'], ['Ctrl + / Ctrl − / Ctrl 0', '확대 / 축소 / 폭 맞춤 (Ctrl+휠도 가능)'], ['H', '바로 칠하기 켜기·끄기'], ['A', '영역(사각형) 표시'], ['1 ~ 5', '선택한 글자를 해당 색으로 칠하기 (선택 없으면 색만 바꿈)'], ['S', '동기 스크롤 켜기·끄기'], ['N / P', '비교 중 다음 / 이전 바뀐 곳'], ['T', '미리보기 패널 열기·닫기'], ['[ / ]', '이전 창 / 다음 창으로 이동'], ['창 추가 / 닫기', '위쪽 띠의 − 2창 + 로 최대 6개 (파일 여러 개를 한꺼번에 열면 창이 자동으로 늘어납니다)'], ['← / →', '이전 쪽 / 다음 쪽'], ['Ctrl·Shift + 썸네일', '여러 쪽 골라 추출'], ['Delete', '고른 표시 지우기'], ['Esc', '팝업·검색·모드 닫기']];
+  if (NATIVE) rows.splice(1, 0, ['Ctrl W / Ctrl Tab', '탭 닫기 / 다음 탭']);
+  dialog({ title: '사용법과 단축키', wide: true, html: `<table class="keys">${rows.map(([k, v]) => `<tr><td><kbd>${esc(k)}</kbd></td><td>${esc(v)}</td></tr>`).join('')}</table><p class="tip"><b>표시 저장</b> — 형광·밑줄·취소선과 메모·구성 번호는 표준 PDF 주석으로 파일 안에 들어가 아크로뱃·엣지에서도 보이고, 다시 열면 이 앱에서 계속 고칠 수 있습니다. 저장 전 작업은 이 PC에 자동 보관됩니다.</p><p class="tip"><b>대비표</b> — 표시를 누르고 구성 번호(1, 1-2…)를 넣으면 양쪽 문서의 같은 번호끼리 한 줄로 짝지어집니다. 용어 하이라이트 결과도 넣을 수 있습니다.</p><p class="tip"><b>보안</b> — 파일과 글자 인식은 모두 이 PC 안에서 처리되며 어디에도 전송되지 않습니다.</p>` });
+}
+
+/* ---------- init ---------- */
+function init() {
+  $('#swatches').innerHTML = COLORS.map((c, i) => `<button class="sw" role="radio" style="--c:${c.hex}" data-c="${i}" title="${c.name} (${i + 1})" aria-label="${c.name}"></button>`).join('');
+  const sw = COLORS.map((c, i) => `<button class="sw" style="--c:${c.hex}" data-c="${i}" title="${c.name} (${i + 1})" aria-label="${c.name}"></button>`).join('');
+  const kinds = `<div class="kseg">${['hl', 'ul', 'so'].map(k => `<button data-k="${k}" title="${KIND_NAME[k]}" aria-label="${KIND_NAME[k]}">${icon('k' + k)}</button>`).join('')}</div>`;
+  $('#selpop').innerHTML = `<div class="swr">${sw}${kinds}</div><div class="row2"><button class="btn sm" data-a="copy">${icon('copy')}복사</button><button class="btn sm" data-a="find">${icon('search')}다른 창에서 찾기</button><button class="btn sm" data-a="term">${icon('tag')}용어로 추가</button></div>`;
+  $('#hlpop').innerHTML = `<div class="swr">${sw}${kinds}</div><p class="ptxt"></p><input class="lbl" placeholder="구성 번호 (예: 1, 1-2) — 대비표에서 짝짓기" aria-label="구성 번호"><textarea class="memo" rows="2" placeholder="메모 — PDF 주석 내용으로 함께 저장됩니다"></textarea><div class="row"><button class="btn sm" data-a="copy">${icon('copy')}텍스트 복사</button><button class="btn sm danger" data-a="del">${icon('trash')}삭제</button></div>`;
+  for (let k = 0; k < S.n; k++) panes.push(new Pane(k));
+  setColor(S.color); setKind(S.kind); setNight(S.night); applyLayout(); setActive(0);
+  $('#pcount').onclick = e => { const b = e.target.closest('[data-pc]'); if (!b) return; if (b.dataset.pc === '+') addPane(); else removePane(); };
+  $('#pswitch').onclick = e => { const b = e.target.closest('[data-ps]'); if (b) { setActive(+b.dataset.ps); panes[S.active].view.focus({ preventScroll: true }); } };
+
+  $('#swatches').onclick = e => { const b = e.target.closest('[data-c]'); if (b) setColor(+b.dataset.c); };
+  $('#kinds').onclick = e => { const b = e.target.closest('[data-k]'); if (b) setKind(b.dataset.k); };
+  $$('[data-lay]').forEach(b => b.onclick = () => { S.layout = b.dataset.lay; LS.set('layout', S.layout); applyLayout(); setActive(S.active); });
+  $('#b-sync').onclick = toggleSync;
+  $('#b-mtext').onclick = () => setMode(S.mode === 'text' ? null : 'text');
+  $('#b-marea').onclick = () => setMode(S.mode === 'area' ? null : 'area');
+  $('#b-night').onclick = () => setNight(!S.night);
+  $('#b-help').onclick = showHelp;
+  $('#b-folder').onclick = () => pickFolder(panes[S.active]);
+  $('#b-lastdir').onclick = reopenLastDir;
+  $('#b-compare').onclick = () => S.cmp ? endCompare() : compareDialog();
+  $('#b-terms').onclick = () => $('#termpanel').hidden ? openTermPanel() : closeTermPanel();
+  $('#b-table').onclick = () => tableDialog(0);
+  const cb = $('#cmpbar');
+  cb.onclick = e => { const a = e.target.closest('[data-c]')?.dataset.c; if (!a || !S.cmp) return; if (a === 'prev') gotoChange(S.cmp.idx - 1); else if (a === 'next') gotoChange(S.cmp.idx + 1); else if (a === 'list') changeList(); else if (a === 'mark') changesToHighlights(); else if (a === 'again') compareDialog(); else if (a === 'end') endCompare(); };
+  const tp = $('#termpanel');
+  tp.addEventListener('click', termClick);
+  $('.tp-add', tp).onsubmit = e => { e.preventDefault(); const inp = $('.tp-in', tp); addTerm(inp.value); inp.value = ''; inp.focus(); };
+  $('.tp-on', tp).onchange = e => { S.termsOn = e.target.checked; panes.forEach(P => P.redrawMarks()); };
+
+  const selpop = $('#selpop'), hlpop = $('#hlpop'), memo = $('.memo', hlpop), lbl = $('.lbl', hlpop);
+  [selpop, hlpop].forEach(p => p.addEventListener('mousedown', e => { if (!e.target.closest('textarea,input')) e.preventDefault(); }));
+  selpop.onclick = e => {
+    const P = S.selPane; if (!P) return; const c = e.target.closest('[data-c]'), a = e.target.closest('[data-a]'), k = e.target.closest('[data-k]');
+    if (k) { setKind(k.dataset.k); return; }
+    if (c) P.hlFromSelection(+c.dataset.c);
+    else if (a?.dataset.a === 'copy') { copyText(getSelection().toString()); selpop.hidden = true; }
+    else if (a?.dataset.a === 'find') { const t = getSelection().toString().replace(/\s+/g, ' ').trim().slice(0, 120); selpop.hidden = true; if (t) P.others.filter(o => o.doc).forEach(o => o.openSearch(t, false)); }
+    else if (a?.dataset.a === 'term') { const t = getSelection().toString(); selpop.hidden = true; getSelection().removeAllRanges(); addTerm(t); }
+  };
+  hlpop.onclick = e => {
+    const cur = S.hlCur; if (!cur) return; const c = e.target.closest('[data-c]'), a = e.target.closest('[data-a]'), k = e.target.closest('[data-k]');
+    if (c) { cur.P.editHl(cur.h, { rgb: [...COLORS[+c.dataset.c].rgb] }); $$('.sw', hlpop).forEach((b, n) => b.classList.toggle('on', n === +c.dataset.c)); selId = cur.h.id; cur.P.drawHls(cur.P.t, cur.h.page); }
+    else if (k) { cur.P.editHl(cur.h, { k: k.dataset.k }); markKinds(hlpop, k.dataset.k); selId = cur.h.id; cur.P.drawHls(cur.P.t, cur.h.page); }
+    else if (a?.dataset.a === 'del') cur.P.delHl(cur.h);
+    else if (a?.dataset.a === 'copy') copyText(cur.h.text || '');
+  };
+  let memoT;
+  const edit = (field, el) => { el.addEventListener('focus', () => S.hlCur?.P.snap()); el.addEventListener('input', () => { const c = S.hlCur; if (!c) return; c.h[field] = el.value.trim() && field === 'label' ? el.value.trim().slice(0, 20) : el.value; if (c.h.ref) c.h.mod = true; c.P.t.dirty = true; c.P.setDirtyUI(); saveDraft(c.P.t); clearTimeout(memoT); memoT = setTimeout(() => c.P.renderList(), 300); }); };
+  edit('note', memo); edit('label', lbl);
+  lbl.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); hidePops(); } });
+
+  document.addEventListener('pointerdown', e => {
+    if (!e.target.closest('.fsel')) panes.forEach(p => p.closeMenu());
+    if (!e.target.closest('.more')) panes.forEach(p => { p.mmenu.hidden = true; });
+    if (!e.target.closest('.pop') && !e.target.closest('.view')) hidePops();
+  }, true);
+  // text selection helper ported from PDF.js TextLayerBuilder: keeps drags over blank areas from jumping
+  let tlDown = false, prevRange = null;
+  const resetTL = () => { for (const l of $$('.textLayer')) { const e = l.querySelector('.endOfContent'); if (e) { l.append(e); e.style.width = e.style.height = ''; } l.classList.remove('selecting'); } };
+  document.addEventListener('pointerdown', () => { tlDown = true; });
+  document.addEventListener('pointerup', () => { tlDown = false; resetTL(); });
+  window.addEventListener('blur', () => { tlDown = false; resetTL(); });
+  document.addEventListener('keyup', () => { if (!tlDown) resetTL(); });
+  document.addEventListener('selectionchange', () => {
+    const sel = getSelection();
+    if (!selpop.hidden && sel.isCollapsed) selpop.hidden = true;
+    if (!sel.rangeCount) { resetTL(); return; }
+    const range = sel.getRangeAt(0);
+    for (const l of $$('.textLayer')) { if (range.intersectsNode(l)) l.classList.add('selecting'); else if (l.classList.contains('selecting')) { const e = l.querySelector('.endOfContent'); if (e) l.append(e); l.classList.remove('selecting'); } }
+    try {
+      const modStart = prevRange && (range.compareBoundaryPoints(Range.END_TO_END, prevRange) === 0 || range.compareBoundaryPoints(Range.START_TO_END, prevRange) === 0);
+      let anchor = modStart ? range.startContainer : range.endContainer;
+      if (anchor.nodeType === 3) anchor = anchor.parentNode;
+      if (!modStart && range.endOffset === 0) { do { while (!anchor.previousSibling) anchor = anchor.parentNode; anchor = anchor.previousSibling; } while (!anchor.childNodes.length); }
+      const layer = anchor.parentElement?.closest('.textLayer'), end = layer?.querySelector('.endOfContent');
+      if (end && end !== anchor) { end.style.width = layer.style.width; end.style.height = layer.style.height; anchor.parentElement.insertBefore(end, modStart ? anchor : anchor.nextSibling); }
+    } catch { }
+    prevRange = range.cloneRange();
+  });
+  document.addEventListener('keydown', onKey);
+  window.addEventListener('resize', applyLayout);
+  window.addEventListener('beforeunload', e => { if (panes.some(p => p.tabs.some(t => t.dirty))) { e.preventDefault(); e.returnValue = ''; } });
+  document.addEventListener('dragover', e => e.preventDefault());
+  document.addEventListener('drop', e => e.preventDefault());
+
+  window.PDV = { panes, S, addPane, removePane, applyLayout, jumpTo, runCompare, tableRows, xlsx, addTerm, runOcr, ocrPage, buildIndex, endCompare, gotoChange, changesToHighlights, termsToHighlights, openPaths };
+  if (NATIVE) {
+    S.recent = LS.get('recentNative', []).map(x => ({ name: x.name, native: x.native, path: '' }));
+    const ld = LS.get('lastDirNative', null); if (ld) showLastDir({ name: baseName(ld), native: ld });
+    NATIVE.onOpenPaths(ps => openPaths(ps));
+    NATIVE.pending().then(ps => { if (ps?.length) { LS.set('seen', true); openPaths(ps); } else firstRun(); });
+  } else {
+    IDB.get('recent').then(r => { if (Array.isArray(r)) { S.recent = r.filter(x => x?.handle).map(x => ({ name: x.name, path: x.path, handle: x.handle })); panes.forEach(p => { if (!p.fmenu.hidden) p.fillMenu(); }); } });
+    IDB.get('lastDir').then(dh => { if (dh?.kind === 'directory') showLastDir({ name: dh.name, dh }); });
+    firstRun();
+  }
+}
+function firstRun() { if (!LS.get('seen', false)) { LS.set('seen', true); openSamples(); } }
+function onKey(e) {
+  const P = panes[S.active], mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
+  if (e.key === 'Escape') { if ($('#dlg').open) return; hidePops(); closeMenus(); if (S.mode) setMode(null); else if (!P.sbar.hidden) P.closeSearch(); return; }
+  if (mod && !e.altKey) {
+    if (k === 's') { e.preventDefault(); P.save(e.shiftKey); }
+    else if (k === 'o') { e.preventDefault(); pickFiles(P); }
+    else if (k === 'f') { e.preventDefault(); const t = getSelection().toString().replace(/\s+/g, ' ').trim(); const sp = panes.find(p => p.view.contains(getSelection().anchorNode)); (sp || P).openSearch(t && t.length < 120 ? t : null); }
+    else if ((k === 'z' || k === 'y') && !typing(e)) { e.preventDefault(); if (k === 'y' || e.shiftKey) P.redo(); else P.undo(); }
+    else if (k === '=' || k === '+') { e.preventDefault(); P.zoomStep(1); }
+    else if (k === '-' || k === '_') { e.preventDefault(); P.zoomStep(-1); }
+    else if (k === '0') { e.preventDefault(); P.setFit('width'); }
+    else if (k === 'w' && P.t) { e.preventDefault(); P.closeTab(P.t); }
+    else if (e.key === 'Tab' && P.tabs.length > 1) { e.preventDefault(); const n = P.tabs.indexOf(P.t); P.switchTo(P.tabs[(n + (e.shiftKey ? -1 : 1) + P.tabs.length) % P.tabs.length]); }
+    return;
+  }
+  if (typing(e) || e.altKey || $('#dlg').open) return;
+  const sel = getSelection();
+  if (/^[1-5]$/.test(e.key)) {
+    const sp = sel && !sel.isCollapsed && panes.find(p => p.view.contains(sel.anchorNode));
+    if (sp) { e.preventDefault(); sp.hlFromSelection(+e.key - 1); } else setColor(+e.key - 1);
+    return;
+  }
+  if (k === 'h') setMode(S.mode === 'text' ? null : 'text');
+  else if (k === 'a') setMode(S.mode === 'area' ? null : 'area');
+  else if (k === 's') toggleSync();
+  else if (k === 't') P.toggleSide();
+  else if (k === 'g' && P.doc) { e.preventDefault(); P.pnum.focus(); }
+  else if ((k === 'n' || k === 'p') && S.cmp) gotoChange(S.cmp.idx + (k === 'n' ? 1 : -1));
+  else if (e.key === '[' || e.key === ']') { const N = panes.length, i = (S.active + (e.key === '[' ? -1 : 1) + N) % N; setActive(i); panes[i].view.focus({ preventScroll: true }); }
+  else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && P.doc && P.view.scrollWidth <= P.view.clientWidth + 2) { e.preventDefault(); P.go(P.t.cur + (e.key === 'ArrowLeft' ? -1 : 1)); }
+  else if ((e.key === 'Delete' || e.key === 'Backspace') && S.hlCur) { e.preventDefault(); S.hlCur.P.delHl(S.hlCur.h); }
+}
+init();

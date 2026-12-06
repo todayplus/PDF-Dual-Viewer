@@ -1,0 +1,13 @@
+<!DOCTYPE html><html><body><pre id=o>start</pre>
+<script type="module">
+const o=document.getElementById('o');
+try{
+ const src = `self.onmessage=e=>self.postMessage('pong:'+e.data)`;
+ const u = URL.createObjectURL(new Blob([src],{type:'text/javascript'}));
+ const w = new Worker(u,{type:'classic'});
+ w.onmessage=e=>{o.textContent+='\n'+e.data};
+ w.onerror=e=>{o.textContent+='\nerr '+e.message};
+ w.postMessage('ping');
+ o.textContent+='\nsecure:'+isSecureContext+' fsapi:'+typeof showOpenFilePicker+' ds:'+typeof DecompressionStream;
+}catch(e){o.textContent+='\nEXC '+e}
+</script></body></html>

@@ -1,0 +1,79 @@
+{
+  "name": "pdf-dual-viewer",
+  "productName": "PDF 듀얼뷰어",
+  "version": "1.2.0",
+  "description": "두 PDF를 나란히 보며 형광펜·비교·대비표를 만드는 PC용 뷰어",
+  "main": "main.js",
+  "author": "jkwoo",
+  "license": "UNLICENSED",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "pack": "electron-builder --win dir --x64",
+    "installer": "makensis -INPUTCHARSET UTF8 installer.nsi",
+    "dist": "npm run pack && npm run installer"
+  },
+  "devDependencies": {
+    "electron": "45.6.1",
+    "electron-builder": "26.0.12",
+    "resedit": "2.0.3"
+  },
+  "build": {
+    "appId": "kr.jkwoo.pdfdualviewer",
+    "productName": "PDF 듀얼뷰어",
+    "executableName": "PDFDualViewer",
+    "copyright": "jkwoo",
+    "files": [
+      "main.js",
+      "preload.js",
+      "app/**",
+      "build/icon.png"
+    ],
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "afterPack": "build/afterPack.js",
+    "asar": true,
+    "electronLanguages": [
+      "ko",
+      "en-US"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "dir",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "signAndEditExecutable": false
+    },
+    "fileAssociations": [
+      {
+        "ext": "pdf",
+        "name": "PDFDualViewer.pdf",
+        "description": "PDF 문서",
+        "role": "Viewer",
+        "icon": "build/pdf.ico"
+      }
+    ],
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "PDF 듀얼뷰어",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "installerLanguages": [
+        "ko_KR"
+      ],
+      "language": "1042",
+      "artifactName": "PDF-Dual-Viewer-Setup-${version}.${ext}"
+    }
+  }
+}
