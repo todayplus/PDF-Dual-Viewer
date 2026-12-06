@@ -34,6 +34,7 @@ function closeMenus() { panes.forEach(p => { p.closeMenu(); p.mmenu.hidden = tru
 
 /* ---------- global UI ---------- */
 function setActive(i) {
+  if (effLayout() === 'f' && i > 0 && panes[i] && panes[i] !== S.fpane) showRight(panes[i]);
   if (S.active === i && panes[i]?.el.classList.contains('active')) return;
   S.active = clamp(i, 0, panes.length - 1); panes.forEach(p => p.el.classList.toggle('active', p.i === S.active));
   $$('#pswitch [data-ps]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.ps === S.active));
@@ -58,15 +59,23 @@ function applyLayout() {
     $$('.split', m).forEach(x => x.remove());
     restore = orderDom(m);
     if (lay === 'h' || lay === 'v') panes.forEach((P, k) => { if (k < N - 1) P.el.after(makeSplit(k)); });
+    if (lay === 'f') panes[0].el.after(makeFSplit());
   }
   const tr = sz.map(v => `minmax(0,${v.toFixed(3)}fr)`).join(' 6px ');
-  panes.forEach(P => { P.el.style.gridColumn = ''; });
+  panes.forEach(P => { P.el.style.gridColumn = ''; P.el.classList.remove('fhide'); });
+  const fs = $('#fstrip'); fs.hidden = lay !== 'f' || N < 3;
   if (lay === 'h') { m.style.gridTemplateColumns = tr; m.style.gridTemplateRows = 'minmax(0,1fr)'; }
   else if (lay === 'v') { m.style.gridTemplateRows = tr; m.style.gridTemplateColumns = 'minmax(0,1fr)'; }
   else if (lay === 'g') {
     const c = gridCols(N), r = Math.ceil(N / c), rem = N % c;
     m.style.gridTemplateColumns = `repeat(${c},minmax(0,1fr))`; m.style.gridTemplateRows = `repeat(${r},minmax(0,1fr))`;
     if (rem) panes[N - 1].el.style.gridColumn = `span ${c - rem + 1}`;
+  } else if (lay === 'f') {
+    const F = focusPane(), z = fsizes();
+    m.style.gridTemplateColumns = `minmax(0,${z[0].toFixed(3)}fr) 6px minmax(0,${z[1].toFixed(3)}fr)` + (fs.hidden ? '' : ' 148px'); m.style.gridTemplateRows = 'minmax(0,1fr)';
+    panes.forEach(P => P.el.classList.toggle('fhide', P !== panes[0] && P !== F));
+    panes[0].el.style.gridColumn = '1'; F.el.style.gridColumn = '3'; const sp = $('.split', m); if (sp) sp.style.gridColumn = '2'; fs.style.gridColumn = '4';
+    renderStrip();
   } else { m.style.gridTemplateColumns = 'minmax(0,1fr)'; m.style.gridTemplateRows = 'minmax(0,1fr)'; }
   $$('[data-lay]').forEach(b => b.setAttribute('aria-pressed', b.dataset.lay === S.layout));
   $('#pcount .pcn').textContent = `${N}창`;
@@ -84,9 +93,11 @@ function orderDom(m) {
 function movePane(P, to) {
   const from = panes.indexOf(P); to = clamp(to, 0, panes.length - 1);
   if (from < 0 || from === to) return false;
-  const act = panes[S.active], sz = sizes();
+  const act = panes[S.active], sz = sizes(), oldMain = panes[0];
   panes.splice(from, 1); panes.splice(to, 0, P); sz.splice(to, 0, ...sz.splice(from, 1));
   panes.forEach((q, k) => { q.setIndex(k); LS.set('side' + k, q.sideOn); });
+  if (S.fpane === panes[0] && oldMain !== panes[0]) S.fpane = oldMain;          // main and right pane trade places
+  if (S.fpane) LS.set('fpane', S.fpane.i);
   LS.set('sizes', S.sizes);
   $('#panes')._key = null; applyLayout(); resetSyncBase();
   S.active = -1; setActive(act ? act.i : to);
@@ -125,16 +136,16 @@ function dragTarget(src, x, y) {
   $$('.dtgt').forEach(e => { e.classList.remove('dtgt'); delete e.dataset.drop; });
   $('#dmark').hidden = true;
   const el = document.elementFromPoint(x, y); if (!el) return null;
-  const sw = el.closest('#pswitch');
+  const sw = el.closest('#pswitch, #fstrip');
   if (sw) {
     const bs = $$('[data-ps]', sw);
-    if (src.type === 'pane') { const k = insAt(bs, x), to = k > src.P.i ? k - 1 : k; if (to === src.P.i) return null; markBetween(bs, k); return { kind: 'pane', to }; }
+    if (src.type === 'pane') { if (sw.id === 'fstrip') return null; const k = insAt(bs, x), to = k > src.P.i ? k - 1 : k; if (to === src.P.i) return null; markBetween(bs, k); return { kind: 'pane', to }; }
     const b = el.closest('[data-ps]'), P = b && panes[+b.dataset.ps];
     if (P && P !== src.P) { b.classList.add('dtgt'); return { kind: 'tab', P }; }
     return null;
   }
   const sp = el.closest('.split');
-  if (sp && src.type === 'pane') { const k = +sp.dataset.k + 1, to = k > src.P.i ? k - 1 : k; if (to === src.P.i) return null; const r = sp.getBoundingClientRect(), vert = effLayout() === 'v'; markAt(vert ? { left: r.left, y: r.top + r.height / 2, width: r.width } : { x: r.left + r.width / 2, top: r.top, height: r.height }, vert); return { kind: 'pane', to }; }
+  if (sp && src.type === 'pane' && sp.dataset.k != null) { const k = +sp.dataset.k + 1, to = k > src.P.i ? k - 1 : k; if (to === src.P.i) return null; const r = sp.getBoundingClientRect(), vert = effLayout() === 'v'; markAt(vert ? { left: r.left, y: r.top + r.height / 2, width: r.width } : { x: r.left + r.width / 2, top: r.top, height: r.height }, vert); return { kind: 'pane', to }; }
   const P = paneOf(el); if (!P) return null;
   if (src.type === 'tab') {
     const tb = el.closest('.tabbar');
@@ -195,6 +206,59 @@ function onDragDown(e) {
   };
   const key = ev => { if (on && ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); stop = true; tg = null; $('#dmark').hidden = true; $$('.dtgt').forEach(e => e.classList.remove('dtgt')); if (ghost) ghost.hidden = true; } };
   addEventListener('pointermove', move, true); addEventListener('pointerup', up, true); addEventListener('pointercancel', up, true); addEventListener('keydown', key, true);
+}
+
+/* ---------- 'f' layout: pane 1 fixed on the left, one other pane on the right, the rest as cards in a strip ---------- */
+const FS = { img: new WeakMap(), t: 0 };
+function fsizes() { if (!Array.isArray(S.fsz) || S.fsz.length !== 2 || S.fsz.some(v => !(v > 0))) S.fsz = [1, 1]; return S.fsz; }
+function focusPane() {
+  if (!panes.includes(S.fpane) || S.fpane === panes[0]) S.fpane = panes[clamp(LS.get('fpane', 1), 1, panes.length - 1)] || panes[1] || panes[0];
+  return S.fpane;
+}
+function showRight(P) {
+  if (!P || P === panes[0] || P === S.fpane || !panes.includes(P)) return;
+  S.fpane = P; LS.set('fpane', P.i); applyLayout();
+  if (S.sync && P.doc && panes[0].doc) requestAnimationFrame(() => P.follow(panes[0]));
+}
+function stripChanged() { if (S.layout !== 'f' || $('#fstrip')?.hidden) return; clearTimeout(FS.t); FS.t = setTimeout(renderStrip, 250); }
+function renderStrip() {
+  const st = $('#fstrip'); if (!st || st.hidden) return;
+  const F = S.fpane, list = panes.slice(1);
+  st.innerHTML = `<div class="fs-h">다른 창 <b>${list.length}</b><span>눌러서 오른쪽에 보기</span></div>` + list.map(P => {
+    const t = P.t, ok = !!t?.doc, nt = P.tabs.filter(x => x.doc).length;
+    return `<button class="fs-c${P === F ? ' on' : ''}" data-ps="${P.i}" title="창 ${P.i + 1}${ok ? ' · ' + esc(t.name) : ' (빈 창)'}${P === F ? ' — 지금 오른쪽에 보는 중' : ' — 누르면 오른쪽에 표시'}">`
+      + `<span class="fs-top"><span class="xp-pno${P.i === S.active ? ' on' : ''}">${P.i + 1}</span>${P === F ? '<span class="fs-now">보는 중</span>' : ''}${nt > 1 ? `<span class="fs-tabs">탭 ${nt}</span>` : ''}</span>`
+      + `<span class="fs-img" data-k="${P.i}">${ok ? '' : icon('file')}</span><span class="fs-nm">${ok ? esc(t.name.replace(/\.pdf$/i, '')) : '빈 창'}</span>`
+      + (ok ? `<span class="fs-pg">${t.cur + 1} / ${t.pages.length}쪽${t.dirty ? '<i class="tdot" title="저장하지 않은 표시"></i>' : ''}</span>` : '') + '</button>';
+  }).join('');
+  for (const P of list) if (P.t?.doc) stripImg(P, $(`.fs-img[data-k="${P.i}"]`, st));
+}
+async function stripImg(P, box) {
+  const t = P.t, i = t.cur, key = `${i}|${t.rot}`;
+  let c = FS.img.get(t);
+  if (!c || c.key !== key) {
+    const W = 124, d = Math.min(2, window.devicePixelRatio || 1), v1 = P.vpOf(t, i, 1), vp = P.vpOf(t, i, W / v1.width);
+    const cv = document.createElement('canvas'); cv.width = Math.round(vp.width * d); cv.height = Math.round(vp.height * d);
+    c = { key, cv }; FS.img.set(t, c);
+    c.p = t.pages[i].proxy.render({ canvasContext: cv.getContext('2d', { alpha: false }), viewport: vp, transform: [d, 0, 0, d, 0, 0] }).promise.catch(() => { });
+  }
+  await c.p;
+  if (FS.img.get(t) !== c || !box.isConnected) return;
+  const out = document.createElement('canvas'); out.width = c.cv.width; out.height = c.cv.height; out.getContext('2d').drawImage(c.cv, 0, 0); box.replaceChildren(out);
+}
+function makeFSplit() {
+  const sp = document.createElement('div'); sp.className = 'split'; sp.tabIndex = 0; sp.setAttribute('role', 'separator'); sp.title = '끌어서 두 창 폭 조절, 두 번 눌러 반반으로';
+  const resize = d => { const z = fsizes(), a = z[0] + d, b = z[1] - d, min = 0.15 * (z[0] + z[1]); if (a < min || b < min) return; z[0] = a; z[1] = b; applyLayout(); };
+  sp.addEventListener('pointerdown', e => {
+    sp.setPointerCapture(e.pointerId);
+    const z = fsizes(), A = panes[0].el.getBoundingClientRect(), B = focusPane().el.getBoundingClientRect(), frPx = (z[0] + z[1]) / Math.max(1, A.width + B.width);
+    let last = e.clientX;
+    sp.onpointermove = ev => { resize((ev.clientX - last) * frPx); last = ev.clientX; };
+    sp.onpointerup = () => { sp.onpointermove = null; LS.set('fsz', S.fsz); };
+  });
+  sp.ondblclick = () => { S.fsz = [1, 1]; LS.set('fsz', S.fsz); applyLayout(); };
+  sp.onkeydown = e => { const d = { ArrowLeft: -0.1, ArrowRight: 0.1 }[e.key]; if (d) { e.preventDefault(); resize(d); LS.set('fsz', S.fsz); } };
+  return sp;
 }
 
 function makeSplit(k) {
@@ -260,7 +324,7 @@ function toggleSync() {
 }
 function setNight(v) { S.night = v; LS.set('night', v); document.documentElement.classList.toggle('night', v); $('#b-night').setAttribute('aria-pressed', v); }
 function showHelp() {
-  const rows = [['Ctrl O', '파일 열기 (새 탭)'], ['탭 닫기 (위쪽 띠)', '열린 탭을 창별로 체크해 닫거나 모두 닫기 · 최근 닫은 탭을 골라 원래 창·보던 쪽으로 다시 열기'], ['Ctrl Shift T', '마지막으로 닫은 탭 다시 열기 (윈도우 앱)'], ['Ctrl S / Ctrl Shift S', '저장 / 다른 이름으로 저장'], ['Ctrl F', '검색 (선택한 글자로 바로 검색)'], ['G', '쪽·식별번호·청구항 입력칸으로 이동 (12 → 12쪽, 0012 → [0012], c3 → 청구항 3)'], ['Ctrl Z / Ctrl Y', '실행 취소 / 다시 실행'], ['Ctrl + / Ctrl − / Ctrl 0', '확대 / 축소 / 폭 맞춤 (Ctrl+휠도 가능)'], ['H', '바로 칠하기 켜기·끄기'], ['A', '영역(사각형) 표시'], ['1 ~ 5', '선택한 글자를 해당 색으로 칠하기 (선택 없으면 색만 바꿈)'], ['S', '동기 스크롤 켜기·끄기'], ['N / P', '비교 중 다음 / 이전 바뀐 곳'], ['T / Shift T', '이 창의 미리보기 패널 열기·닫기 / 모든 창 한꺼번에 (위쪽 띠의 미리보기 버튼과 같음)'], ['[ / ]', '이전 창 / 다음 창으로 이동'], ['창 추가 / 닫기', '위쪽 띠의 − 2창 + 로 최대 6개 (파일 여러 개를 한꺼번에 열면 창이 자동으로 늘어납니다)'], ['창 순서 바꾸기', '창 머리의 번호·파일 이름을 끌어 다른 창의 앞(왼쪽·위)이나 뒤(오른쪽·아래)에 놓기 — 한 창 보기에서는 위쪽 띠의 창 번호를 끌기, 더보기 메뉴의 "창 순서 앞으로/뒤로"도 가능'], ['탭 옮기기', '탭을 끌어 순서를 바꾸거나, 다른 창에 놓아 그 창으로 옮기기 (Esc로 취소)'], ['← / →', '이전 쪽 / 다음 쪽'], ['Ctrl·Shift + 썸네일', '여러 쪽 골라 추출'], ['Delete', '고른 표시 지우기'], ['Esc', '팝업·검색·모드 닫기']];
+  const rows = [['Ctrl O', '파일 열기 (새 탭)'], ['탭 닫기 (위쪽 띠)', '열린 탭을 창별로 체크해 닫거나 모두 닫기 · 최근 닫은 탭을 골라 원래 창·보던 쪽으로 다시 열기'], ['Ctrl Shift T', '마지막으로 닫은 탭 다시 열기 (윈도우 앱)'], ['Ctrl S / Ctrl Shift S', '저장 / 다른 이름으로 저장'], ['Ctrl F', '검색 (선택한 글자로 바로 검색)'], ['G', '쪽·식별번호·청구항 입력칸으로 이동 (12 → 12쪽, 0012 → [0012], c3 → 청구항 3)'], ['Ctrl Z / Ctrl Y', '실행 취소 / 다시 실행'], ['Ctrl + / Ctrl − / Ctrl 0', '확대 / 축소 / 폭 맞춤 (Ctrl+휠도 가능)'], ['H', '바로 칠하기 켜기·끄기'], ['A', '영역(사각형) 표시'], ['1 ~ 5', '선택한 글자를 해당 색으로 칠하기 (선택 없으면 색만 바꿈)'], ['S', '동기 스크롤 켜기·끄기'], ['N / P', '비교 중 다음 / 이전 바뀐 곳'], ['T / Shift T', '이 창의 미리보기 패널 열기·닫기 / 모든 창 한꺼번에 (위쪽 띠의 미리보기 버튼과 같음)'], ['[ / ]', '이전 창 / 다음 창으로 이동'], ['창 추가 / 닫기', '위쪽 띠의 − 2창 + 로 최대 6개 (파일 여러 개를 한꺼번에 열면 창이 자동으로 늘어납니다)'], ['본원 고정 + 바꿔 보기', '배치 버튼 맨 오른쪽 — 1번 창은 왼쪽 고정, 오른쪽에 다른 창 하나, 나머지 창은 맨 오른쪽 미리보기 카드로 표시 (카드를 누르거나 [ / ] 키로 오른쪽 창 바꾸기, 가운데 경계선을 끌어 폭 조절)'], ['창 순서 바꾸기', '창 머리의 번호·파일 이름을 끌어 다른 창의 앞(왼쪽·위)이나 뒤(오른쪽·아래)에 놓기 — 한 창 보기에서는 위쪽 띠의 창 번호를 끌기, 더보기 메뉴의 "창 순서 앞으로/뒤로"도 가능'], ['탭 옮기기', '탭을 끌어 순서를 바꾸거나, 다른 창에 놓아 그 창으로 옮기기 (Esc로 취소)'], ['← / →', '이전 쪽 / 다음 쪽'], ['Ctrl·Shift + 썸네일', '여러 쪽 골라 추출'], ['Delete', '고른 표시 지우기'], ['Esc', '팝업·검색·모드 닫기']];
   if (NATIVE) rows.splice(1, 0, ['Ctrl W / Ctrl Tab', '탭 닫기 / 다음 탭']);
   dialog({ title: '사용법과 단축키', wide: true, html: `<table class="keys">${rows.map(([k, v]) => `<tr><td><kbd>${esc(k)}</kbd></td><td>${esc(v)}</td></tr>`).join('')}</table><p class="tip"><b>표시 저장</b> — 형광·밑줄·취소선과 메모·구성 번호는 표준 PDF 주석으로 파일 안에 들어가 아크로뱃·엣지에서도 보이고, 다시 열면 이 앱에서 계속 고칠 수 있습니다. 저장 전 작업은 이 PC에 자동 보관됩니다.</p><p class="tip"><b>대비표</b> — 표시를 누르고 구성 번호(1, 1-2…)를 넣으면 양쪽 문서의 같은 번호끼리 한 줄로 짝지어집니다. 용어 하이라이트 결과도 넣을 수 있습니다.</p><p class="tip"><b>보안</b> — 파일과 글자 인식은 모두 이 PC 안에서 처리되며 어디에도 전송되지 않습니다.</p>` });
 }
@@ -272,12 +336,14 @@ function init() {
   const kinds = `<div class="kseg">${['hl', 'ul', 'so'].map(k => `<button data-k="${k}" title="${KIND_NAME[k]}" aria-label="${KIND_NAME[k]}">${icon('k' + k)}</button>`).join('')}</div>`;
   $('#selpop').innerHTML = `<div class="swr">${sw}${kinds}</div><div class="row2"><button class="btn sm" data-a="copy">${icon('copy')}복사</button><button class="btn sm" data-a="find">${icon('search')}다른 창에서 찾기</button><button class="btn sm" data-a="term">${icon('tag')}용어로 추가</button></div>`;
   $('#hlpop').innerHTML = `<div class="swr">${sw}${kinds}</div><p class="ptxt"></p><input class="lbl" placeholder="구성 번호 (예: 1, 1-2) — 대비표에서 짝짓기" aria-label="구성 번호"><textarea class="memo" rows="2" placeholder="메모 — PDF 주석 내용으로 함께 저장됩니다"></textarea><div class="row"><button class="btn sm" data-a="copy">${icon('copy')}텍스트 복사</button><button class="btn sm danger" data-a="del">${icon('trash')}삭제</button></div>`;
+  $('#panes').insertAdjacentHTML('beforeend', '<aside id="fstrip" hidden aria-label="다른 창 미리보기"></aside>'); S.fsz = LS.get('fsz', null);
   for (let k = 0; k < S.n; k++) panes.push(new Pane(k));
   setColor(S.color); setKind(S.kind); setNight(S.night); applyLayout(); setActive(0);
   $('#pcount').onclick = e => { const b = e.target.closest('[data-pc]'); if (!b) return; if (b.dataset.pc === '+') addPane(); else removePane(); };
   document.body.insertAdjacentHTML('beforeend', '<div id="dmark" hidden></div>');
   document.addEventListener('pointerdown', onDragDown, true);
   addEventListener('click', e => { if (DRAG.eat) { DRAG.eat = false; e.stopPropagation(); e.preventDefault(); } }, true);
+  $('#fstrip').onclick = e => { const b = e.target.closest('[data-ps]'); if (!b) return; const P = panes[+b.dataset.ps]; if (!P) return; showRight(P); setActive(P.i); P.view.focus({ preventScroll: true }); };
   $('#pswitch').onclick = e => { const b = e.target.closest('[data-ps]'); if (b) { setActive(+b.dataset.ps); panes[S.active].view.focus({ preventScroll: true }); } };
 
   $('#swatches').onclick = e => { const b = e.target.closest('[data-c]'); if (b) setColor(+b.dataset.c); };

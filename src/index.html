@@ -42,6 +42,7 @@ kbd{font:13px/1.2 var(--f);color:var(--mute);border:1px solid var(--line);border
 <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></symbol>
 <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 6.5h6l2 2.2h10V19H3z"/></symbol>
 <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+<symbol id="i-layf" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="16" rx="1.5"/><path d="M10 4v16M17.3 4v16M17.3 9.3h4.2M17.3 14.6h4.2"/></symbol>
 <symbol id="i-tabx" viewBox="0 0 24 24"><path d="M3 18.5v-12A1.5 1.5 0 0 1 4.5 5h5.2l1.8 3h8A1.5 1.5 0 0 1 21 9.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z"/><path d="M9.8 11.3l4.4 4.4M14.2 11.3l-4.4 4.4"/></symbol>
 <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></symbol>
 <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></symbol>
@@ -96,6 +97,7 @@ kbd{font:13px/1.2 var(--f);color:var(--mute);border:1px solid var(--line);border
     <button data-lay="h" title="좌우로 나란히" aria-label="좌우로 나란히"><svg class="i"><use href="#i-layh"/></svg></button>
     <button data-lay="v" title="위아래로" aria-label="위아래로"><svg class="i"><use href="#i-layv"/></svg></button>
     <button data-lay="g" title="바둑판 (창이 많을 때)" aria-label="바둑판"><svg class="i"><use href="#i-layg"/></svg></button>
+    <button data-lay="f" title="본원 고정 + 바꿔 보기 — 1번 창은 왼쪽에 고정, 오른쪽에 다른 창 하나, 나머지 창은 맨 오른쪽 미리보기를 눌러 바꿔 보기" aria-label="본원 고정 + 바꿔 보기"><svg class="i"><use href="#i-layf"/></svg></button>
   </div>
   <div class="seg pcount" id="pcount" role="group" aria-label="창 개수"><button data-pc="-" title="마지막 창 닫기" aria-label="창 줄이기"><svg class="i"><use href="#i-minus"/></svg></button><span class="pcn">2창</span><button data-pc="+" title="창 추가 (최대 6개)" aria-label="창 늘리기"><svg class="i"><use href="#i-plus"/></svg></button></div>
   <div class="seg" id="pswitch" role="group" aria-label="보이는 창 고르기" hidden></div>
@@ -138,6 +140,20 @@ kbd{font:13px/1.2 var(--f);color:var(--mute);border:1px solid var(--line);border
 .lay-v .split{cursor:row-resize}
 .split:hover,.split:focus-visible{background:var(--pink);outline:none}
 .lay-1 .split,.lay-1 .pane:not(.active){display:none}
+.lay-f .pane.fhide{display:none}
+#fstrip{grid-row:1;display:flex;flex-direction:column;gap:8px;min-height:0;padding:8px 8px 12px;overflow-y:auto;background:var(--side);border-left:1px solid var(--line);scrollbar-width:thin}
+#fstrip[hidden]{display:none}
+.fs-h{padding:0 2px;font-size:12px;font-weight:600;color:var(--ink)}.fs-h b{color:var(--pink)}.fs-h span{display:block;margin-top:1px;font-weight:400;color:var(--mute);font-size:11px}
+.fs-c{display:flex;flex-direction:column;gap:5px;flex:none;width:100%;padding:6px;border:1.5px solid var(--line);border-radius:9px;background:var(--chrome);color:var(--ink);text-align:left;cursor:pointer}
+.fs-c:hover{border-color:var(--pink)}
+.fs-c.on{border-color:var(--pink);background:color-mix(in srgb,var(--pink) 9%,var(--chrome));box-shadow:0 0 0 2px rgb(255 46 126/.18)}
+.fs-c.dtgt{box-shadow:inset 0 0 0 2px var(--pink)}
+.fs-top{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--mute)}
+.fs-now{color:var(--pink);font-weight:700}.fs-tabs{margin-left:auto}
+.fs-img{display:grid;place-items:center;min-height:70px;background:#fff;border:1px solid var(--line);border-radius:4px;overflow:hidden;color:var(--mute)}
+.fs-img canvas{display:block;width:100%;height:auto}
+.fs-nm{font-size:12px;font-weight:600;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-all}
+.fs-pg{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--mute)}
 .pno{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 5px;border-radius:6px;background:var(--hover);color:var(--mute);font-size:13px;font-weight:700;flex:none;font-variant-numeric:tabular-nums}
 .pane.active .pno{background:var(--pink);color:#fff}
 .lay-1 .pane .pno{display:none}

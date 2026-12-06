@@ -1,39 +1,76 @@
 import asyncio, json
 from playwright.async_api import async_playwright
 URL = 'file:///home/claude/pdfapp/dist/local/PDF%20%EB%93%80%EC%96%BC%EB%B7%B0%EC%96%B4.html'
-def J(x): print(json.dumps(x, ensure_ascii=False))
-async def sel_span(pg, pane, page, start, frac=0.6):
-    x,y,w,h = await pg.evaluate(f'''() => {{ const s=[...document.querySelectorAll('#{pane} .page[data-i="{page}"] .textLayer span')].find(x=>x.textContent.startsWith('{start}')); const r=s.getBoundingClientRect(); return [r.left,r.top,r.width,r.height]; }}''')
-    await pg.mouse.move(round(x+3), y+h/2); await pg.mouse.down(); await pg.mouse.move(x+w*frac, y+h/2, steps=8); await pg.mouse.up(); await pg.wait_for_timeout(200)
+F = '/home/claude/pdfapp/t/folder/'
+def J(x): print(json.dumps(x, ensure_ascii=False), flush=True)
 async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch(executable_path='/usr/bin/google-chrome')
-        pg = await (await b.new_context(viewport={'width':1500,'height':900}, accept_downloads=True)).new_page()
-        errs=[]; pg.on('pageerror', lambda e: errs.append('PE '+str(e))); pg.on('console', lambda m: m.type=='error' and errs.append(m.text[:200]))
-        await pg.goto(URL); await pg.wait_for_timeout(3000)
-        H = lambda k: pg.evaluate(f"PDV.panes[{k}].t.hls.map(h=>[h.k,h.label,h.text.slice(0,25)])")
-        await sel_span(pg, 'pA', 0, '[0001]')
-        J({'selpop': await pg.is_visible('#selpop')})
-        await pg.click('#selpop [data-k="ul"]'); await pg.click('#selpop .sw[data-c="2"]'); await pg.wait_for_timeout(200)
-        J({'afterUL': await H(0), 'ulDivs': await pg.evaluate("document.querySelectorAll('#pA .hb.ul').length")})
-        # click existing yellow highlight -> label/memo/kind
-        hb = await pg.evaluate("(()=>{const r=[...document.querySelectorAll('#pA .page[data-i=\"0\"] .hb.hl')][0].getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]})()")
-        await pg.mouse.click(hb[0], hb[1]); await pg.wait_for_timeout(200)
-        J({'hlpop': await pg.is_visible('#hlpop'), 'lbl': await pg.input_value('#hlpop .lbl'), 'memo': await pg.input_value('#hlpop .memo')})
-        await pg.fill('#hlpop .lbl', '1-1'); await pg.click('#hlpop [data-k="so"]'); await pg.wait_for_timeout(100)
-        J({'edited': await pg.evaluate("(c=>[c.h.label,c.h.k,c.h.mod])(PDV.S.hlCur)"), 'soDivs': await pg.evaluate("document.querySelectorAll('#pA .hb.so').length")})
-        await pg.keyboard.press('Escape')
-        # jumps
-        await pg.click('#pA .pnum'); await pg.keyboard.type('c3'); await pg.keyboard.press('Enter'); await pg.wait_for_timeout(700)
-        J({'claim3': await pg.evaluate("[PDV.panes[0].t.cur, PDV.panes[0].t.index && PDV.panes[0].t.index.claims.map(c=>c.n), PDV.panes[0].t.flash]")})
-        await pg.click('#pA .pnum'); await pg.keyboard.type('0005'); await pg.keyboard.press('Enter'); await pg.wait_for_timeout(500)
-        J({'para5': await pg.evaluate("[PDV.panes[0].t.cur, PDV.panes[0].t.index.paras.map(c=>c.label)]")})
+        ctx = await b.new_context(viewport={'width': 1853, 'height': 1000})
+        await ctx.add_init_script("window.showOpenFilePicker=undefined; if(!sessionStorage.k){localStorage.clear();sessionStorage.k=1}")
+        pg = await ctx.new_page(); errs = []
+        pg.on('pageerror', lambda e: errs.append('PE ' + str(e)))
+        pg.on('console', lambda m: m.type == 'error' and errs.append(m.text[:200]))
+        await pg.goto(URL); await pg.wait_for_timeout(2500)
+        # pane1: big.pdf (main), pane2: 예시B, pane3: big2.pdf, pane4: 청구항_보정후
+        await pg.evaluate("PDV.panes[0].closeTab(PDV.panes[0].t,true)")
+        await pg.click('section.pane >> nth=0 >> .b-pick2')
+        await pg.set_input_files('#fileIn', ['/home/claude/pdfapp/t/big.pdf', '/tmp/big2.pdf', F + '청구항_보정후.pdf']); await pg.wait_for_timeout(4000)
+        names = lambda: pg.evaluate("PDV.panes.map(P=>P.t&&P.t.doc?P.t.name.replace('.pdf',''):'-')")
+        vis = lambda: pg.evaluate("PDV.panes.map(P=>getComputedStyle(P.el).display!=='none'?Math.round(P.el.getBoundingClientRect().width):0)")
+        J({'names': await names(), 'n': await pg.evaluate('PDV.panes.length')})
+        await pg.click('[data-lay=f]'); await pg.wait_for_timeout(1200)
+        strip = lambda: pg.evaluate("(()=>{const s=document.querySelector('#fstrip');return {shown:!s.hidden,w:Math.round(s.getBoundingClientRect().width),cards:[...s.querySelectorAll('.fs-c')].map(c=>(c.classList.contains('on')?'*':'')+c.innerText.replace(/\\s+/g,' ').trim()),imgs:s.querySelectorAll('.fs-img canvas').length}})()")
+        J({'f_vis': await vis(), 'strip': await strip()})
         await pg.screenshot(path='t/f1a.png')
-        # both-pane jump via toc chips
-        await pg.click('#pA .tabs [data-t=toc]'); await pg.wait_for_timeout(300)
-        await pg.check('#pA .jb'); await pg.click('#pA .chip[data-j="p5"]'); await pg.wait_for_timeout(600)
-        J({'both': await pg.evaluate("[PDV.panes[0].t.cur, PDV.panes[1].t.cur, PDV.panes[1].t.index && PDV.panes[1].t.index.paras.map(c=>c.label), PDV.panes[1].t.index && PDV.panes[1].t.index.claims.map(c=>c.n)]"), 'chips': await pg.evaluate("document.querySelectorAll('#pA .chip').length")})
+        # click card for pane 3 -> right side becomes pane 3
+        await pg.click('#fstrip .fs-c[data-ps="2"]'); await pg.wait_for_timeout(800)
+        J({'card3': await vis(), 'active': await pg.evaluate('PDV.S.active'), 'on': (await strip())['cards']})
+        # keyboard ] -> pane 4, [ -> pane 3
+        await pg.click('section.pane:nth-of-type(1) .view'); await pg.keyboard.press(']'); await pg.wait_for_timeout(300)
+        await pg.keyboard.press(']'); await pg.wait_for_timeout(500)
+        k1 = await vis()
+        await pg.keyboard.press('['); await pg.wait_for_timeout(500)
+        J({'keys': [k1, await vis()], 'active': await pg.evaluate('PDV.S.active')})
+        # hidden pane keeps its page: pane3 (big2) to page 50, switch to pane 2 and back
+        await pg.evaluate("PDV.panes[2].go(49)"); await pg.wait_for_timeout(600)
+        await pg.click('#fstrip .fs-c[data-ps="1"]'); await pg.wait_for_timeout(600)
+        mid = await pg.evaluate("PDV.panes[2].t.cur")
+        await pg.click('#fstrip .fs-c[data-ps="2"]'); await pg.wait_for_timeout(900)
+        J({'keepPage': [mid, await pg.evaluate("PDV.panes[2].t.cur"), await pg.evaluate("PDV.panes[2].getPos().i")]})
+        # sync with a hidden pane: main at 10, pane3 at 50 -> offset 40; hide pane3, scroll main to 30 -> pane3 should be at 70 when shown
+        await pg.evaluate("PDV.panes[0].go(10)"); await pg.wait_for_timeout(500)
+        await pg.keyboard.press('s'); await pg.wait_for_timeout(200)
+        await pg.click('#fstrip .fs-c[data-ps="3"]'); await pg.wait_for_timeout(500)
+        await pg.evaluate("PDV.panes[0].go(30)"); await pg.wait_for_timeout(700)
+        hidCur = await pg.evaluate("PDV.panes[2].t.cur")
+        J({'stripPageWhileHidden': [c for c in (await strip())['cards'] if c.startswith('3')]})
+        await pg.click('#fstrip .fs-c[data-ps="2"]'); await pg.wait_for_timeout(1200)
+        J({'syncHidden': {'base': await pg.evaluate('PDV.S.syncBase'), 'hiddenCur': hidCur, 'shownPos': await pg.evaluate("PDV.panes[2].getPos().i"), 'main': await pg.evaluate("PDV.panes[0].getPos().i")}})
+        await pg.keyboard.press('s')
+        # splitter drag and double-click
+        sp = await pg.evaluate("(()=>{const r=document.querySelector('#panes > .split').getBoundingClientRect();return [r.left+3,r.top+300]})()")
+        await pg.mouse.move(*sp); await pg.mouse.down(); await pg.mouse.move(sp[0] + 200, sp[1], steps=6); await pg.mouse.up(); await pg.wait_for_timeout(400)
+        J({'afterSplit': await vis(), 'fsz': await pg.evaluate('PDV.S.fsz.map(v=>+v.toFixed(2))')})
+        await pg.dblclick('#panes > .split'); await pg.wait_for_timeout(400)
+        J({'splitReset': await vis()})
+        # drag the right pane's header onto the left half of the main pane -> they trade places
+        g = await pg.evaluate("(()=>{const r=PDV.S.fpane.el.querySelector('.pno').getBoundingClientRect();return [r.left+5,r.top+5]})()")
+        r0 = await pg.evaluate("(()=>{const r=PDV.panes[0].el.getBoundingClientRect();return [r.left+80,(r.top+r.bottom)/2]})()")
+        await pg.mouse.move(*g); await pg.mouse.down(); await pg.mouse.move(g[0] - 20, g[1] + 5, steps=3); await pg.mouse.move(*r0, steps=10); await pg.mouse.up(); await pg.wait_for_timeout(800)
+        J({'swapMain': await names(), 'right': await pg.evaluate("PDV.S.fpane.t.name"), 'vis': await vis()})
+        # compare main vs a hidden pane -> that pane is brought to the right
+        hidden = await pg.evaluate("PDV.panes.findIndex((P,i)=>i>0&&P!==PDV.S.fpane&&P.doc)")
+        await pg.evaluate(f"PDV.runCompare('all',null,null,0,{hidden})"); await pg.wait_for_timeout(2500)
+        J({'compareShows': [hidden, await pg.evaluate("PDV.S.fpane.i")]})
+        await pg.evaluate("PDV.endCompare()")
         await pg.screenshot(path='t/f1b.png')
-        print('ERRS', errs[:10])
+        # back to side-by-side: everything visible again, strip hidden
+        await pg.click('[data-lay=h]'); await pg.wait_for_timeout(800)
+        J({'backToH': await vis(), 'stripHidden': await pg.evaluate("document.querySelector('#fstrip').hidden")})
+        await pg.click('[data-lay=f]'); await pg.wait_for_timeout(500)
+        await pg.reload(); await pg.wait_for_timeout(2500)
+        J({'reloadLayout': await pg.evaluate("[PDV.S.layout, document.querySelector('#panes').className]")})
+        J({'errors': errs})
         await b.close()
 asyncio.run(main())

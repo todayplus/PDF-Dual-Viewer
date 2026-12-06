@@ -373,6 +373,7 @@ function diffTokens(TA, TB, ta, tb) {
 async function runCompare(scope, ra, rb, ia = 0, ib = 1) {
   const A = panes[ia], B = panes[ib], ta = A?.t, tb = B?.t, P = panes[S.active];
   if (!ta?.doc || !tb?.doc) { toast('비교할 두 창에 문서를 여세요'); return; }
+  if (effLayout() === 'f') showRight(ia === 0 ? B : A);
   endCompare(true);
   P.showLoad('비교할 글자 읽는 중…');
   try {

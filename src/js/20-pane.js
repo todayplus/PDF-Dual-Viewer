@@ -160,13 +160,13 @@ class Pane {
     this.el.addEventListener('dragover', e => { if ([...e.dataTransfer.types].includes('Files')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; this.el.classList.add('drag'); } });
     this.el.addEventListener('dragleave', e => { if (!this.el.contains(e.relatedTarget)) this.el.classList.remove('drag'); });
     this.el.addEventListener('drop', e => { e.preventDefault(); this.el.classList.remove('drag'); onDrop(this, e); });
-    this.ro = new ResizeObserver(() => { const t = this.t; if (!t?.doc) return; if (t.fit) { clearTimeout(this._rT); this._rT = setTimeout(() => this.setFit(t.fit, true), 90); } else this.schedule(); });
+    this.ro = new ResizeObserver(() => { const t = this.t; if (!t?.doc) return; if (t._hidPos && this.view.clientHeight) { const hp = t._hidPos; t._hidPos = null; this.setPos(hp); } if (t.fit) { clearTimeout(this._rT); this._rT = setTimeout(() => this.setFit(t.fit, true), 90); } else this.schedule(); });
     this.ro.observe(this.view);
   }
 
   /* --- tabs --- */
   renderTabbar() {
-    tabPanelChanged();
+    tabPanelChanged(); stripChanged();
     this.tabbar.hidden = this.tabs.length < 2;
     this.tabbar.innerHTML = this.tabs.map(t => `<div class="tb1${t === this.t ? ' on' : ''}" data-tab="${t.id}" title="${esc((t.entry?.path || '') + t.name)}&#10;끌어서 순서 바꾸기 · 다른 창에 놓으면 그 창으로 옮김"><span class="tn1">${esc(t.name)}</span>${t.dirty ? '<i class="tdot"></i>' : ''}<button class="tx" data-x="${t.id}" title="탭 닫기" aria-label="탭 닫기">${icon('x', 'sm')}</button></div>`).join('') + `<button class="tadd" title="새 탭으로 파일 열기" aria-label="새 탭으로 파일 열기">${icon('plus', 'sm')}</button>`;
   }
@@ -360,17 +360,21 @@ class Pane {
   }
   pageAt(y, t = this.t) { const a = t.tops; let lo = 0, hi = a.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (a[m] <= y) lo = m; else hi = m - 1; } return Math.max(0, lo); }
   getPos(ay = 0) {
-    const t = this.t, v = this.view, y = v.scrollTop + ay, i = this.pageAt(y), h = t.pages[i].vp.height + GAP, mx = v.scrollWidth - v.clientWidth;
+    const t = this.t, v = this.view;
+    if (!v.clientHeight) return t._hidPos || { i: t.cur, f: 0, x: 0.5 };       // pane hidden by the layout
+    const y = v.scrollTop + ay, i = this.pageAt(y), h = t.pages[i].vp.height + GAP, mx = v.scrollWidth - v.clientWidth;
     return { i, f: (y - t.tops[i]) / h, x: mx > 0 ? v.scrollLeft / mx : 0.5 };
   }
   setPos(pos, ay = 0) {
     const t = this.t, v = this.view, i = clamp(pos.i, 0, t.pages.length - 1), h = t.pages[i].vp.height + GAP;
+    if (!v.clientHeight) { t._hidPos = { i, f: pos.f, x: pos.x }; t.cur = i; stripChanged(); return; }
     v.scrollTop = t.tops[i] + pos.f * h - ay;
     const mx = v.scrollWidth - v.clientWidth; if (mx > 0) v.scrollLeft = pos.x * mx;
   }
   go(i, y = null) {
     const t = this.t; if (!t?.doc) return;
     i = clamp(i, 0, t.pages.length - 1);
+    if (!this.view.clientHeight) { t._hidPos = { i, f: 0, x: 0.5 }; t.cur = i; stripChanged(); return; }
     this.view.scrollTop = t.tops[i] - GAP / 2 + (y == null ? 0 : y - this.view.clientHeight / 3);
     t.cur = i; this.updPage();
   }
@@ -379,6 +383,7 @@ class Pane {
     const tc = await textOf(t, i), p = t.pages[i];
     const it = tc.raw.items[itemAt(tc.st, off)];
     const [x, y] = it ? p.vp.convertToViewportPoint(it.transform[4], it.transform[5]) : [0, 0];
+    if (!this.view.clientHeight) { t._hidPos = { i, f: clamp(y / (p.vp.height + GAP) - 0.15, 0, 1), x: 0.5 }; t.cur = i; stripChanged(); return; }
     this.view.scrollTop = t.tops[i] + y - this.view.clientHeight * 0.35;
     const cw = this.view.clientWidth, px = p.el.offsetLeft + x;
     if (px < this.view.scrollLeft || px > this.view.scrollLeft + cw - 60) this.view.scrollLeft = px - cw / 3;
@@ -386,6 +391,7 @@ class Pane {
     if (flash && len) { t.flash = { i, s: off, e: off + len }; if (p.tlEl) this.drawMarks(t, i); clearTimeout(t._flT); t._flT = setTimeout(() => { t.flash = null; if (t.pages[i]?.tlEl) this.drawMarks(t, i); }, 1700); }
   }
   onScroll() {
+    if (!this.view.clientHeight) return;
     hidePops();
     const t = this.t; if (!t?.doc) return;
     const c = this.pageAt(this.view.scrollTop + this.view.clientHeight * 0.3);
@@ -404,6 +410,7 @@ class Pane {
   updPage() {
     const t = this.t; if (!t?.doc) return;
     if (document.activeElement !== this.pnum) this.pnum.value = t.cur + 1;
+    stripChanged();
     const old = t.pages[t.thAct]; if (old) old.th.classList.remove('on');
     const p = t.pages[t.cur]; if (!p) return;
     p.th.classList.add('on'); t.thAct = t.cur;
