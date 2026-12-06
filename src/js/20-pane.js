@@ -63,7 +63,7 @@ const PANE_HTML = `
 </div>
 <div class="pbody">
   <aside class="side">
-    <div class="tabs" role="tablist"><button data-t="thumbs" class="on">미리보기</button><button data-t="hls">표시 <b class="hcount">0</b></button><button data-t="toc">번호·목차</button></div>
+    <div class="tabs" role="tablist"><button data-t="thumbs" class="on" title="쪽 미리보기"><span class="tl">미리보기</span><span class="ts">쪽</span></button><button data-t="hls" title="표시 목록">표시 <b class="hcount">0</b></button><button data-t="toc" title="식별번호·청구항·목차"><span class="tl">번호·목차</span><span class="ts">목차</span></button></div>
     <div class="tpane thumbs"><div class="thbar" hidden></div></div>
     <div class="tpane hls" hidden></div>
     <div class="tpane toc" hidden></div>
@@ -445,7 +445,7 @@ class Pane {
     const pos = this.getPos();
     if (t.fit) this.setFit(t.fit); else { this.layout(); this.setPos(pos); this.schedule(); }
   }
-  toggleSide() { this.sideOn = !this.sideOn; this.el.classList.toggle('noside', !this.sideOn); LS.set('side' + this.i, this.sideOn); this.schedule(); if (this.sideOn) requestAnimationFrame(() => this.updPage()); }
+  toggleSide() { this.sideOn = !this.sideOn; this.el.classList.toggle('noside', !this.sideOn); LS.set('side' + this.i, this.sideOn); this.schedule(); if (this.sideOn) requestAnimationFrame(() => this.updPage()); updSidesBtn(); }
   setSideTab(name) {
     this.sideTab = name;
     $$('.tabs [data-t]', this.el).forEach(b => b.classList.toggle('on', b.dataset.t === name));

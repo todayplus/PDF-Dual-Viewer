@@ -215,7 +215,7 @@ function makeSplit(k) {
 function addPane(quiet) {
   if (panes.length >= MAXP) { if (!quiet) toast(`창은 ${MAXP}개까지 열 수 있습니다`); return null; }
   const P = new Pane(panes.length); panes.push(P);
-  S.n = panes.length; LS.set('npanes', S.n); S.sizes = null;
+  S.n = panes.length; LS.set('npanes', S.n); S.sizes = null; updSidesBtn();
   if (S.layout === '1' && !quiet) S.layout = panes.length > 3 ? 'g' : 'h';
   applyLayout(); resetSyncBase();
   if (!quiet) { setActive(P.i); toast(`창 ${P.i + 1}을(를) 추가했습니다`); }
@@ -231,10 +231,16 @@ async function removePane(P = panes[panes.length - 1]) {
   for (const t of [...P.tabs]) await P.closeTab(t, true);
   P.ro.disconnect(); P.el.remove();
   panes.splice(panes.indexOf(P), 1); panes.forEach((q, k) => q.setIndex(k));
-  S.n = panes.length; LS.set('npanes', S.n); S.sizes = null;
+  S.n = panes.length; LS.set('npanes', S.n); S.sizes = null; updSidesBtn();
   $('#panes')._key = null; applyLayout(); resetSyncBase();
   S.active = -1; setActive(Math.min(P.i, panes.length - 1));
   if (S.cmp) updCmpBar();
+}
+function updSidesBtn() { $('#b-sides')?.setAttribute('aria-pressed', panes.some(P => P.sideOn)); }
+function toggleAllSides() {
+  const on = !panes.some(P => P.sideOn);
+  panes.forEach(P => { if (P.sideOn !== on) P.toggleSide(); });
+  updSidesBtn(); toast(on ? '모든 창의 미리보기 패널을 켰습니다' : '모든 창의 미리보기 패널을 껐습니다 (창마다 켜려면 창 번호 옆 패널 아이콘)', 2600);
 }
 function resetSyncBase() { S.syncBase = panes.map(p => { if (!p.doc) return 0; const q = p.getPos(); return Math.round(q.i + q.f); }); }
 function setMode(m) {
@@ -254,7 +260,7 @@ function toggleSync() {
 }
 function setNight(v) { S.night = v; LS.set('night', v); document.documentElement.classList.toggle('night', v); $('#b-night').setAttribute('aria-pressed', v); }
 function showHelp() {
-  const rows = [['Ctrl O', '파일 열기 (새 탭)'], ['Ctrl S / Ctrl Shift S', '저장 / 다른 이름으로 저장'], ['Ctrl F', '검색 (선택한 글자로 바로 검색)'], ['G', '쪽·식별번호·청구항 입력칸으로 이동 (12 → 12쪽, 0012 → [0012], c3 → 청구항 3)'], ['Ctrl Z / Ctrl Y', '실행 취소 / 다시 실행'], ['Ctrl + / Ctrl − / Ctrl 0', '확대 / 축소 / 폭 맞춤 (Ctrl+휠도 가능)'], ['H', '바로 칠하기 켜기·끄기'], ['A', '영역(사각형) 표시'], ['1 ~ 5', '선택한 글자를 해당 색으로 칠하기 (선택 없으면 색만 바꿈)'], ['S', '동기 스크롤 켜기·끄기'], ['N / P', '비교 중 다음 / 이전 바뀐 곳'], ['T', '미리보기 패널 열기·닫기'], ['[ / ]', '이전 창 / 다음 창으로 이동'], ['창 추가 / 닫기', '위쪽 띠의 − 2창 + 로 최대 6개 (파일 여러 개를 한꺼번에 열면 창이 자동으로 늘어납니다)'], ['창 순서 바꾸기', '창 머리의 번호·파일 이름을 끌어 다른 창의 앞(왼쪽·위)이나 뒤(오른쪽·아래)에 놓기 — 한 창 보기에서는 위쪽 띠의 창 번호를 끌기, 더보기 메뉴의 "창 순서 앞으로/뒤로"도 가능'], ['탭 옮기기', '탭을 끌어 순서를 바꾸거나, 다른 창에 놓아 그 창으로 옮기기 (Esc로 취소)'], ['← / →', '이전 쪽 / 다음 쪽'], ['Ctrl·Shift + 썸네일', '여러 쪽 골라 추출'], ['Delete', '고른 표시 지우기'], ['Esc', '팝업·검색·모드 닫기']];
+  const rows = [['Ctrl O', '파일 열기 (새 탭)'], ['Ctrl S / Ctrl Shift S', '저장 / 다른 이름으로 저장'], ['Ctrl F', '검색 (선택한 글자로 바로 검색)'], ['G', '쪽·식별번호·청구항 입력칸으로 이동 (12 → 12쪽, 0012 → [0012], c3 → 청구항 3)'], ['Ctrl Z / Ctrl Y', '실행 취소 / 다시 실행'], ['Ctrl + / Ctrl − / Ctrl 0', '확대 / 축소 / 폭 맞춤 (Ctrl+휠도 가능)'], ['H', '바로 칠하기 켜기·끄기'], ['A', '영역(사각형) 표시'], ['1 ~ 5', '선택한 글자를 해당 색으로 칠하기 (선택 없으면 색만 바꿈)'], ['S', '동기 스크롤 켜기·끄기'], ['N / P', '비교 중 다음 / 이전 바뀐 곳'], ['T / Shift T', '이 창의 미리보기 패널 열기·닫기 / 모든 창 한꺼번에 (위쪽 띠의 미리보기 버튼과 같음)'], ['[ / ]', '이전 창 / 다음 창으로 이동'], ['창 추가 / 닫기', '위쪽 띠의 − 2창 + 로 최대 6개 (파일 여러 개를 한꺼번에 열면 창이 자동으로 늘어납니다)'], ['창 순서 바꾸기', '창 머리의 번호·파일 이름을 끌어 다른 창의 앞(왼쪽·위)이나 뒤(오른쪽·아래)에 놓기 — 한 창 보기에서는 위쪽 띠의 창 번호를 끌기, 더보기 메뉴의 "창 순서 앞으로/뒤로"도 가능'], ['탭 옮기기', '탭을 끌어 순서를 바꾸거나, 다른 창에 놓아 그 창으로 옮기기 (Esc로 취소)'], ['← / →', '이전 쪽 / 다음 쪽'], ['Ctrl·Shift + 썸네일', '여러 쪽 골라 추출'], ['Delete', '고른 표시 지우기'], ['Esc', '팝업·검색·모드 닫기']];
   if (NATIVE) rows.splice(1, 0, ['Ctrl W / Ctrl Tab', '탭 닫기 / 다음 탭']);
   dialog({ title: '사용법과 단축키', wide: true, html: `<table class="keys">${rows.map(([k, v]) => `<tr><td><kbd>${esc(k)}</kbd></td><td>${esc(v)}</td></tr>`).join('')}</table><p class="tip"><b>표시 저장</b> — 형광·밑줄·취소선과 메모·구성 번호는 표준 PDF 주석으로 파일 안에 들어가 아크로뱃·엣지에서도 보이고, 다시 열면 이 앱에서 계속 고칠 수 있습니다. 저장 전 작업은 이 PC에 자동 보관됩니다.</p><p class="tip"><b>대비표</b> — 표시를 누르고 구성 번호(1, 1-2…)를 넣으면 양쪽 문서의 같은 번호끼리 한 줄로 짝지어집니다. 용어 하이라이트 결과도 넣을 수 있습니다.</p><p class="tip"><b>보안</b> — 파일과 글자 인식은 모두 이 PC 안에서 처리되며 어디에도 전송되지 않습니다.</p>` });
 }
@@ -278,6 +284,7 @@ function init() {
   $('#kinds').onclick = e => { const b = e.target.closest('[data-k]'); if (b) setKind(b.dataset.k); };
   $$('[data-lay]').forEach(b => b.onclick = () => { S.layout = b.dataset.lay; LS.set('layout', S.layout); applyLayout(); setActive(S.active); });
   $('#b-sync').onclick = toggleSync;
+  $('#b-sides').onclick = toggleAllSides; updSidesBtn();
   $('#b-mtext').onclick = () => setMode(S.mode === 'text' ? null : 'text');
   $('#b-marea').onclick = () => setMode(S.mode === 'area' ? null : 'area');
   $('#b-night').onclick = () => setNight(!S.night);
@@ -388,7 +395,7 @@ function onKey(e) {
   if (k === 'h') setMode(S.mode === 'text' ? null : 'text');
   else if (k === 'a') setMode(S.mode === 'area' ? null : 'area');
   else if (k === 's') toggleSync();
-  else if (k === 't') P.toggleSide();
+  else if (k === 't') { if (e.shiftKey) toggleAllSides(); else P.toggleSide(); }
   else if (k === 'g' && P.doc) { e.preventDefault(); P.pnum.focus(); }
   else if ((k === 'n' || k === 'p') && S.cmp) gotoChange(S.cmp.idx + (k === 'n' ? 1 : -1));
   else if (e.key === '[' || e.key === ']') { const N = panes.length, i = (S.active + (e.key === '[' ? -1 : 1) + N) % N; setActive(i); panes[i].view.focus({ preventScroll: true }); }
