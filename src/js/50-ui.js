@@ -52,11 +52,11 @@ function effLayout() { const N = panes.length; if (N === 1) return '1'; if (inne
 function applyLayout() {
   const m = $('#panes'), N = panes.length, lay = effLayout(), sz = sizes();
   m.className = 'panes lay-' + lay;
-  const key = lay + N;
+  const key = lay + N; let restore = null;
   if (m._key !== key) {
     m._key = key;
     $$('.split', m).forEach(x => x.remove());
-    panes.forEach(P => m.append(P.el));
+    restore = orderDom(m);
     if (lay === 'h' || lay === 'v') panes.forEach((P, k) => { if (k < N - 1) P.el.after(makeSplit(k)); });
   }
   const tr = sz.map(v => `minmax(0,${v.toFixed(3)}fr)`).join(' 6px ');
@@ -73,9 +73,132 @@ function applyLayout() {
   $('#pcount [data-pc="-"]').disabled = N <= 1; $('#pcount [data-pc="+"]').disabled = N >= MAXP;
   const sw = $('#pswitch'); sw.hidden = lay !== '1' || N < 2;
   sw.innerHTML = panes.map(P => `<button data-ps="${P.i}" aria-pressed="${P.i === S.active}" title="창 ${P.i + 1}${P.t?.doc ? ' · ' + esc(P.t.name) : ''}">${P.i + 1}</button>`).join('');
+  restore?.();
 }
+/* put pane elements in array order; returns a function that puts scroll positions back once the grid is rebuilt */
+function orderDom(m) {
+  const keep = panes.flatMap(P => [P.view, P.thumbBox, P.hlsEl, P.tocEl, P.tabbar].map(el => [el, el.scrollTop, el.scrollLeft]));
+  for (const P of panes) { try { if (m.moveBefore && P.el.isConnected) m.moveBefore(P.el, null); else m.append(P.el); } catch { m.append(P.el); } }
+  return () => { for (const [el, t, l] of keep) { if (el.scrollTop !== t) el.scrollTop = t; if (el.scrollLeft !== l) el.scrollLeft = l; } };
+}
+function movePane(P, to) {
+  const from = panes.indexOf(P); to = clamp(to, 0, panes.length - 1);
+  if (from < 0 || from === to) return false;
+  const act = panes[S.active], sz = sizes();
+  panes.splice(from, 1); panes.splice(to, 0, P); sz.splice(to, 0, ...sz.splice(from, 1));
+  panes.forEach((q, k) => { q.setIndex(k); LS.set('side' + k, q.sideOn); });
+  LS.set('sizes', S.sizes);
+  $('#panes')._key = null; applyLayout(); resetSyncBase();
+  S.active = -1; setActive(act ? act.i : to);
+  if (S.cmp) updCmpBar();
+  if (!$('#termpanel').hidden) renderTermPanel();
+  toast(`창 순서를 바꿨습니다 (${panes.map(q => q.t?.doc ? q.t.name.replace(/\.pdf$/i, '') : '빈 창').join(' · ')})`, 2600);
+  return true;
+}
+
+/* ---------- drag to reorder panes (by their header) and tabs ---------- */
+const DRAG = { eat: false, on: false };
+const paneOf = el => panes.find(P => P.el.contains(el));
+function dragSource(e) {
+  if (e.button !== 0 || e.ctrlKey || e.shiftKey || e.metaKey || e.altKey) return null;
+  const el = e.target;
+  const tb = el.closest?.('.tb1');
+  if (tb && !el.closest('.tx')) { const P = paneOf(tb), t = P?.tabs.find(x => x.id === tb.dataset.tab); return t ? { type: 'tab', P, t, el: tb } : null; }
+  if (panes.length < 2) return null;
+  const ps = el.closest?.('#pswitch [data-ps]');
+  if (ps) return { type: 'pane', P: panes[+ps.dataset.ps], el: ps };
+  const pb = el.closest?.('.pbar');
+  if (pb && (el === pb || el.closest('.pno,.fbtn,.grow,.dirty'))) { const P = paneOf(pb); return P ? { type: 'pane', P, el: el.closest('.pno,.fbtn') || pb } : null; }
+  return null;
+}
+function insAt(els, x) { let k = 0; for (const b of els) { const r = b.getBoundingClientRect(); if (x > r.left + r.width / 2) k++; } return k; }
+function markAt(r, vert) {
+  const mk = $('#dmark'); mk.hidden = false;
+  Object.assign(mk.style, vert ? { left: r.left + 'px', top: clamp(r.y - 2, 0, innerHeight - 4) + 'px', width: r.width + 'px', height: '4px' } : { left: clamp(r.x - 2, 0, innerWidth - 4) + 'px', top: r.top + 'px', width: '4px', height: r.height + 'px' });
+}
+function markBetween(els, k) {
+  const a = els[k]?.getBoundingClientRect(), b = els[k - 1]?.getBoundingClientRect();
+  const x = a && b ? (a.left + b.right) / 2 : a ? a.left - 1 : b.right + 1, r = a || b;
+  markAt({ x, top: r.top, height: r.height }, false);
+}
+function dragTarget(src, x, y) {
+  $$('.dtgt').forEach(e => { e.classList.remove('dtgt'); delete e.dataset.drop; });
+  $('#dmark').hidden = true;
+  const el = document.elementFromPoint(x, y); if (!el) return null;
+  const sw = el.closest('#pswitch');
+  if (sw) {
+    const bs = $$('[data-ps]', sw);
+    if (src.type === 'pane') { const k = insAt(bs, x), to = k > src.P.i ? k - 1 : k; if (to === src.P.i) return null; markBetween(bs, k); return { kind: 'pane', to }; }
+    const b = el.closest('[data-ps]'), P = b && panes[+b.dataset.ps];
+    if (P && P !== src.P) { b.classList.add('dtgt'); return { kind: 'tab', P }; }
+    return null;
+  }
+  const sp = el.closest('.split');
+  if (sp && src.type === 'pane') { const k = +sp.dataset.k + 1, to = k > src.P.i ? k - 1 : k; if (to === src.P.i) return null; const r = sp.getBoundingClientRect(), vert = effLayout() === 'v'; markAt(vert ? { left: r.left, y: r.top + r.height / 2, width: r.width } : { x: r.left + r.width / 2, top: r.top, height: r.height }, vert); return { kind: 'pane', to }; }
+  const P = paneOf(el); if (!P) return null;
+  if (src.type === 'tab') {
+    const tb = el.closest('.tabbar');
+    if (tb && !tb.hidden) {
+      const bs = $$('.tb1', tb), k = insAt(bs, x);
+      if (P === src.P) { const i = P.tabs.indexOf(src.t); if (k === i || k === i + 1) return null; }
+      markBetween(bs, k); return { kind: 'tab', P, idx: k };
+    }
+    if (P === src.P) return null;
+    P.el.classList.add('dtgt'); P.el.dataset.drop = `창 ${P.i + 1}(으)로 이 문서 옮기기`;
+    return { kind: 'tab', P };
+  }
+  if (P === src.P) return null;
+  const r = P.el.getBoundingClientRect(), vert = effLayout() === 'v';
+  const after = vert ? y > r.top + r.height / 2 : x > r.left + r.width / 2;
+  const k = P.i + (after ? 1 : 0), to = k > src.P.i ? k - 1 : k;
+  if (to === src.P.i) return null;
+  if (vert) markAt({ left: r.left, y: after ? r.bottom + 1 : r.top - 1, width: r.width }, true);
+  else markAt({ x: after ? r.right + 1 : r.left - 1, top: r.top, height: r.height }, false);
+  return { kind: 'pane', to };
+}
+function dragDrop(src, tg) {
+  if (tg.kind === 'pane') { movePane(src.P, tg.to); return; }
+  if (tg.P.moveTabTo(src.t, tg.idx ?? tg.P.tabs.length)) setActive(tg.P.i);
+}
+function onDragDown(e) {
+  if (DRAG.on) return;
+  const src = dragSource(e); if (!src) return;
+  const id = e.pointerId, x0 = e.clientX, y0 = e.clientY;
+  let on = false, stop = false, tg = null, ghost = null;
+  const finish = () => {
+    removeEventListener('pointermove', move, true); removeEventListener('pointerup', up, true); removeEventListener('pointercancel', up, true); removeEventListener('keydown', key, true);
+    if (!on) return;
+    DRAG.on = false; ghost?.remove(); $('#dmark').hidden = true;
+    $$('.dtgt').forEach(e => { e.classList.remove('dtgt'); delete e.dataset.drop; }); $$('.dsrc').forEach(e => e.classList.remove('dsrc'));
+    document.documentElement.classList.remove('dragging');
+  };
+  const move = ev => {
+    if (ev.pointerId !== id || stop) return;
+    if (!on) {
+      if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < 6) return;
+      on = DRAG.on = true; closeMenus(); hidePops(); getSelection()?.removeAllRanges();
+      ghost = document.createElement('div'); ghost.id = 'dghost';
+      ghost.textContent = src.type === 'tab' ? src.t.name : `창 ${src.P.i + 1}` + (src.P.t?.doc ? ' · ' + src.P.t.name : '');
+      document.body.append(ghost); document.documentElement.classList.add('dragging');
+      (src.type === 'pane' ? src.P.el : src.el).classList.add('dsrc');
+      if (src.type === 'pane') $$(`#pswitch [data-ps="${src.P.i}"]`).forEach(b => b.classList.add('dsrc'));
+    }
+    ev.preventDefault();
+    ghost.style.transform = `translate(${ev.clientX + 14}px,${ev.clientY + 16}px)`;
+    tg = dragTarget(src, ev.clientX, ev.clientY);
+  };
+  const up = ev => {
+    if (ev.pointerId !== id) return;
+    const was = on && !stop; finish();
+    if (on) { DRAG.eat = true; setTimeout(() => { DRAG.eat = false; }, 0); }
+    if (was && ev.type === 'pointerup' && tg) dragDrop(src, tg);
+  };
+  const key = ev => { if (on && ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); stop = true; tg = null; $('#dmark').hidden = true; $$('.dtgt').forEach(e => e.classList.remove('dtgt')); if (ghost) ghost.hidden = true; } };
+  addEventListener('pointermove', move, true); addEventListener('pointerup', up, true); addEventListener('pointercancel', up, true); addEventListener('keydown', key, true);
+}
+
 function makeSplit(k) {
-  const sp = document.createElement('div'); sp.className = 'split'; sp.tabIndex = 0; sp.setAttribute('role', 'separator'); sp.title = '끌어서 크기 조절, 두 번 눌러 모두 같게';
+  const sp = document.createElement('div'); sp.className = 'split'; sp.dataset.k = k; sp.tabIndex = 0; sp.setAttribute('role', 'separator'); sp.title = '끌어서 크기 조절, 두 번 눌러 모두 같게';
   const resize = (d) => { const sz = sizes(), a = sz[k] + d, b = sz[k + 1] - d, min = 0.12 * (sz[k] + sz[k + 1]); if (a < min || b < min) return; sz[k] = a; sz[k + 1] = b; applyLayout(); };
   sp.addEventListener('pointerdown', e => {
     sp.setPointerCapture(e.pointerId);
@@ -131,7 +254,7 @@ function toggleSync() {
 }
 function setNight(v) { S.night = v; LS.set('night', v); document.documentElement.classList.toggle('night', v); $('#b-night').setAttribute('aria-pressed', v); }
 function showHelp() {
-  const rows = [['Ctrl O', '파일 열기 (새 탭)'], ['Ctrl S / Ctrl Shift S', '저장 / 다른 이름으로 저장'], ['Ctrl F', '검색 (선택한 글자로 바로 검색)'], ['G', '쪽·식별번호·청구항 입력칸으로 이동 (12 → 12쪽, 0012 → [0012], c3 → 청구항 3)'], ['Ctrl Z / Ctrl Y', '실행 취소 / 다시 실행'], ['Ctrl + / Ctrl − / Ctrl 0', '확대 / 축소 / 폭 맞춤 (Ctrl+휠도 가능)'], ['H', '바로 칠하기 켜기·끄기'], ['A', '영역(사각형) 표시'], ['1 ~ 5', '선택한 글자를 해당 색으로 칠하기 (선택 없으면 색만 바꿈)'], ['S', '동기 스크롤 켜기·끄기'], ['N / P', '비교 중 다음 / 이전 바뀐 곳'], ['T', '미리보기 패널 열기·닫기'], ['[ / ]', '이전 창 / 다음 창으로 이동'], ['창 추가 / 닫기', '위쪽 띠의 − 2창 + 로 최대 6개 (파일 여러 개를 한꺼번에 열면 창이 자동으로 늘어납니다)'], ['← / →', '이전 쪽 / 다음 쪽'], ['Ctrl·Shift + 썸네일', '여러 쪽 골라 추출'], ['Delete', '고른 표시 지우기'], ['Esc', '팝업·검색·모드 닫기']];
+  const rows = [['Ctrl O', '파일 열기 (새 탭)'], ['Ctrl S / Ctrl Shift S', '저장 / 다른 이름으로 저장'], ['Ctrl F', '검색 (선택한 글자로 바로 검색)'], ['G', '쪽·식별번호·청구항 입력칸으로 이동 (12 → 12쪽, 0012 → [0012], c3 → 청구항 3)'], ['Ctrl Z / Ctrl Y', '실행 취소 / 다시 실행'], ['Ctrl + / Ctrl − / Ctrl 0', '확대 / 축소 / 폭 맞춤 (Ctrl+휠도 가능)'], ['H', '바로 칠하기 켜기·끄기'], ['A', '영역(사각형) 표시'], ['1 ~ 5', '선택한 글자를 해당 색으로 칠하기 (선택 없으면 색만 바꿈)'], ['S', '동기 스크롤 켜기·끄기'], ['N / P', '비교 중 다음 / 이전 바뀐 곳'], ['T', '미리보기 패널 열기·닫기'], ['[ / ]', '이전 창 / 다음 창으로 이동'], ['창 추가 / 닫기', '위쪽 띠의 − 2창 + 로 최대 6개 (파일 여러 개를 한꺼번에 열면 창이 자동으로 늘어납니다)'], ['창 순서 바꾸기', '창 머리의 번호·파일 이름을 끌어 다른 창의 앞(왼쪽·위)이나 뒤(오른쪽·아래)에 놓기 — 한 창 보기에서는 위쪽 띠의 창 번호를 끌기, 더보기 메뉴의 "창 순서 앞으로/뒤로"도 가능'], ['탭 옮기기', '탭을 끌어 순서를 바꾸거나, 다른 창에 놓아 그 창으로 옮기기 (Esc로 취소)'], ['← / →', '이전 쪽 / 다음 쪽'], ['Ctrl·Shift + 썸네일', '여러 쪽 골라 추출'], ['Delete', '고른 표시 지우기'], ['Esc', '팝업·검색·모드 닫기']];
   if (NATIVE) rows.splice(1, 0, ['Ctrl W / Ctrl Tab', '탭 닫기 / 다음 탭']);
   dialog({ title: '사용법과 단축키', wide: true, html: `<table class="keys">${rows.map(([k, v]) => `<tr><td><kbd>${esc(k)}</kbd></td><td>${esc(v)}</td></tr>`).join('')}</table><p class="tip"><b>표시 저장</b> — 형광·밑줄·취소선과 메모·구성 번호는 표준 PDF 주석으로 파일 안에 들어가 아크로뱃·엣지에서도 보이고, 다시 열면 이 앱에서 계속 고칠 수 있습니다. 저장 전 작업은 이 PC에 자동 보관됩니다.</p><p class="tip"><b>대비표</b> — 표시를 누르고 구성 번호(1, 1-2…)를 넣으면 양쪽 문서의 같은 번호끼리 한 줄로 짝지어집니다. 용어 하이라이트 결과도 넣을 수 있습니다.</p><p class="tip"><b>보안</b> — 파일과 글자 인식은 모두 이 PC 안에서 처리되며 어디에도 전송되지 않습니다.</p>` });
 }
@@ -146,6 +269,9 @@ function init() {
   for (let k = 0; k < S.n; k++) panes.push(new Pane(k));
   setColor(S.color); setKind(S.kind); setNight(S.night); applyLayout(); setActive(0);
   $('#pcount').onclick = e => { const b = e.target.closest('[data-pc]'); if (!b) return; if (b.dataset.pc === '+') addPane(); else removePane(); };
+  document.body.insertAdjacentHTML('beforeend', '<div id="dmark" hidden></div>');
+  document.addEventListener('pointerdown', onDragDown, true);
+  addEventListener('click', e => { if (DRAG.eat) { DRAG.eat = false; e.stopPropagation(); e.preventDefault(); } }, true);
   $('#pswitch').onclick = e => { const b = e.target.closest('[data-ps]'); if (b) { setActive(+b.dataset.ps); panes[S.active].view.focus({ preventScroll: true }); } };
 
   $('#swatches').onclick = e => { const b = e.target.closest('[data-c]'); if (b) setColor(+b.dataset.c); };
@@ -224,7 +350,7 @@ function init() {
   document.addEventListener('dragover', e => e.preventDefault());
   document.addEventListener('drop', e => e.preventDefault());
 
-  window.PDV = { panes, S, addPane, removePane, applyLayout, jumpTo, runCompare, tableRows, xlsx, addTerm, runOcr, ocrPage, buildIndex, endCompare, gotoChange, changesToHighlights, termsToHighlights, openPaths };
+  window.PDV = { panes, S, addPane, removePane, movePane, applyLayout, jumpTo, runCompare, tableRows, xlsx, addTerm, runOcr, ocrPage, buildIndex, endCompare, gotoChange, changesToHighlights, termsToHighlights, openPaths };
   if (NATIVE) {
     S.recent = LS.get('recentNative', []).map(x => ({ name: x.name, native: x.native, path: '' }));
     const ld = LS.get('lastDirNative', null); if (ld) showLastDir({ name: baseName(ld), native: ld });

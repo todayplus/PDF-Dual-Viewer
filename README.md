@@ -1,4 +1,4 @@
-# PDF 듀얼뷰어 (PDF-Dual-Viewer) v1.2.0
+# PDF 듀얼뷰어 (PDF-Dual-Viewer) v1.3.0
 
 특허 실무용 로컬 PDF 뷰어. 본원과 인용발명 여러 건을 나란히 띄워 놓고 하이라이트·비교·대비표 작업을 한다.
 
@@ -6,6 +6,7 @@
 
 - 창 2개 기본, 최대 6개까지 확장 (단일 / 좌우 / 상하 / 격자 배치, 경계선 드래그로 크기 조절)
 - 창마다 탭, 페이지 미리보기, 목차, 하이라이트 목록
+- 창 순서 바꾸기: 창 머리(번호·파일 이름)를 끌어 다른 창 앞뒤에 놓기, 탭은 끌어서 순서 변경·다른 창으로 이동 (v1.3.0)
 - 하이라이트·밑줄·취소선 + 라벨·메모 → PDF 표준 주석으로 저장 (다른 뷰어에서도 보임)
 - 식별번호 [0012] / 청구항 N 바로가기 (다른 창도 같은 번호로 이동)
 - 두 문서 비교 (청구항 범위 또는 전체, 단어·글자 단위 차이 표시)
@@ -37,7 +38,7 @@ node build.mjs              # dist/local/PDF 듀얼뷰어.html, dist/artifact/, 
 cd electron
 npm install
 npm run pack                # release/win-unpacked (electron-builder, dir 타깃)
-npm run installer           # makensis로 PDF-Dual-Viewer-Setup-1.2.0.exe 생성
+npm run installer           # makensis로 PDF-Dual-Viewer-Setup-1.3.0.exe 생성
 ```
 
 - 설치 프로그램은 사용자 단위 설치(%LOCALAPPDATA%\Programs\PDFDualViewer)이고, PDF 파일 연결을 등록한다.

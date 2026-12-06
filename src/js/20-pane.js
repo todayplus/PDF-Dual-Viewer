@@ -3,7 +3,7 @@ const ZOOMS = [0.25, 0.33, 0.5, 0.67, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5
 const PANE_HTML = `
 <div class="tabbar" hidden></div>
 <div class="pbar">
-  <span class="pno" title="창 번호"></span>
+  <span class="pno" title="창 번호 — 끌어서 창 순서 바꾸기"></span>
   <button class="ib b-side" title="미리보기 패널 열고 닫기 (T)">${icon('side')}</button>
   <div class="fsel">
     <button class="fbtn" title="파일 선택"><span class="fname">파일 선택</span>${icon('down', 'sm')}</button>
@@ -45,6 +45,8 @@ const PANE_HTML = `
       <button data-m="clear">표시 모두 지우기</button>
       <hr>
       <button data-m="close">탭 닫기</button>
+      <button data-m="pfwd">창 순서 앞으로</button>
+      <button data-m="pback">창 순서 뒤로</button>
       <button data-m="addpane">창 추가</button>
       <button data-m="closepane">이 창 닫기</button>
     </div>
@@ -84,7 +86,12 @@ class Tab {
     Object.assign(this, { pane: P, id: uid(), entry, bytes: null, doc: null, kill: null, pages: [], tops: [], scale: 1, fit: P.lastFit || 'width', rot: 0, cur: 0, hls: [], removed: new Set(), dirty: false, undoS: [], redoS: [], encrypted: false, noImport: false, fp: '', outline: [], visThumbs: new Set(), thumbSel: new Set(), selAnchor: null, search: { q: '', m: [], idx: -1, tok: 0 }, index: null, indexP: null, termHits: null, diff: null, flash: null, ocr: new Map(), scroll: null, thAct: null });
     this.pagesEl = document.createElement('div'); this.pagesEl.className = 'pages';
     this.thumbsEl = document.createElement('div'); this.thumbsEl.className = 'thumbs';
-    this.io = new IntersectionObserver(ents => { for (const en of ents) { const i = +en.target.dataset.i; if (en.isIntersecting) this.visThumbs.add(i); else this.visThumbs.delete(i); } P.schedule(); }, { root: P.thumbBox, rootMargin: '300px 0px' });
+    this.attach(P);
+  }
+  attach(P) {
+    this.pane = P; this.io?.disconnect(); this.visThumbs.clear();
+    this.io = new IntersectionObserver(ents => { for (const en of ents) { const i = +en.target.dataset.i; if (en.isIntersecting) this.visThumbs.add(i); else this.visThumbs.delete(i); } this.pane.schedule(); }, { root: P.thumbBox, rootMargin: '300px 0px' });
+    for (const th of this.thumbsEl.children) this.io.observe(th);
   }
   get name() { return this.entry?.name || '새 탭'; }
 }
@@ -160,7 +167,35 @@ class Pane {
   /* --- tabs --- */
   renderTabbar() {
     this.tabbar.hidden = this.tabs.length < 2;
-    this.tabbar.innerHTML = this.tabs.map(t => `<div class="tb1${t === this.t ? ' on' : ''}" data-tab="${t.id}" title="${esc((t.entry?.path || '') + t.name)}"><span class="tn1">${esc(t.name)}</span>${t.dirty ? '<i class="tdot"></i>' : ''}<button class="tx" data-x="${t.id}" title="탭 닫기" aria-label="탭 닫기">${icon('x', 'sm')}</button></div>`).join('') + `<button class="tadd" title="새 탭으로 파일 열기" aria-label="새 탭으로 파일 열기">${icon('plus', 'sm')}</button>`;
+    this.tabbar.innerHTML = this.tabs.map(t => `<div class="tb1${t === this.t ? ' on' : ''}" data-tab="${t.id}" title="${esc((t.entry?.path || '') + t.name)}&#10;끌어서 순서 바꾸기 · 다른 창에 놓으면 그 창으로 옮김"><span class="tn1">${esc(t.name)}</span>${t.dirty ? '<i class="tdot"></i>' : ''}<button class="tx" data-x="${t.id}" title="탭 닫기" aria-label="탭 닫기">${icon('x', 'sm')}</button></div>`).join('') + `<button class="tadd" title="새 탭으로 파일 열기" aria-label="새 탭으로 파일 열기">${icon('plus', 'sm')}</button>`;
+  }
+  /* move a tab within this pane, or bring a tab over from another pane (idx: position in this.tabs, default end) */
+  moveTabTo(t, idx = this.tabs.length) {
+    const from = t.pane;
+    if (from === this) {
+      const k = this.tabs.indexOf(t); if (k < 0) return false;
+      this.tabs.splice(k, 1); if (idx > k) idx--; this.tabs.splice(clamp(idx, 0, this.tabs.length), 0, t);
+      this.renderTabbar(); return true;
+    }
+    if (t.loading) { toast('파일을 여는 중에는 옮길 수 없습니다'); return false; }
+    const dup = t.entry && !t.entry.isNew && this.findTab(t.entry);
+    if (dup) { this.switchTo(dup); toast('이 창에 같은 파일이 이미 열려 있습니다'); return false; }
+    if (S.cmp && (S.cmp.ta === t || S.cmp.tb === t)) endCompare();
+    hidePops();
+    const k = from.tabs.indexOf(t);
+    if (t === from.t) {
+      const nx = from.tabs[k + 1] || from.tabs[k - 1];
+      if (nx) from.switchTo(nx);
+      else { t.scroll = { top: from.view.scrollTop, left: from.view.scrollLeft }; t.pagesEl.remove(); t.thumbsEl.remove(); from.t = null; from.showEmpty(true); from.sbar.hidden = true; from.afterSwitch(); }
+    }
+    from.tabs.splice(from.tabs.indexOf(t), 1); from.renderTabbar();
+    const blank = this.t && !this.t.doc && !this.t.loading ? this.t : null;
+    t.attach(this);
+    this.tabs.splice(clamp(idx, 0, this.tabs.length), 0, t);
+    this.switchTo(t);
+    if (blank) { this.tabs.splice(this.tabs.indexOf(blank), 1); blank.io.disconnect(); this.renderTabbar(); }
+    resetSyncBase(); updTitle();
+    return true;
   }
   findTab(e) {
     return this.tabs.find(t => t.entry && !t.entry.isNew && ((e.native && t.entry.native === e.native) || (e.handle && t.entry.handle === e.handle) || (e.file && t.entry.file === e.file) || (!e.native && !e.handle && e.name === t.entry.name && (e.path || '') === (t.entry.path || '') && !e.bytes)));
@@ -627,6 +662,7 @@ class Pane {
     const t = this.t;
     if (m === 'newtab') { pickFiles(this); return; }
     if (m === 'addpane') { addPane(); return; }
+    if (m === 'pfwd' || m === 'pback') { const to = this.i + (m === 'pfwd' ? -1 : 1); if (to < 0 || to >= panes.length) toast(panes.length < 2 ? '창이 하나뿐입니다' : `이미 맨 ${to < 0 ? '앞' : '뒤'} 창입니다`); else movePane(this, to); return; }
     if (m === 'closepane') { removePane(this); return; }
     if (m === 'merge') { mergeDialog(this); return; }
     if (!t?.doc) { if (m !== 'close') toast('먼저 파일을 여세요'); return; }
