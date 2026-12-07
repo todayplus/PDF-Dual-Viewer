@@ -1,0 +1,172 @@
+{
+ "_설명": "앱에 들어가는 오픈소스 목록 — build.mjs가 읽어 도움말 → 오픈소스 라이선스 화면을 만듭니다. pkg: node_modules 패키지(버전·라이선스·전문을 거기서 읽음), file: 'pkg:경로'는 그 패키지 안의 파일, 그 밖은 저장소 기준 경로, in: 이 항목을 포함해 배포하는 상위 라이브러리. Tesseract.js-core 하위 항목의 전문은 tesseract.js-core v6.1.2가 고정한 서브모듈에서 가져왔습니다(LibTIFF는 GitHub 미러).",
+ "electron": "윈도우 앱에서만: Electron과 Chromium 등의 라이선스 전문은 electron-builder가 설치 폴더에 LICENSE.electron.txt, LICENSES.chromium.html로 넣습니다.",
+ "list": [
+  {
+   "name": "pdf.js",
+   "pkg": "pdfjs-dist",
+   "url": "https://github.com/mozilla/pdf.js"
+  },
+  {
+   "name": "Adobe CMap 데이터",
+   "pkg": "pdfjs-dist",
+   "file": "pkg:cmaps/LICENSE",
+   "license": "BSD-3-Clause",
+   "in": "pdf.js",
+   "url": "https://github.com/adobe-type-tools/cmap-resources"
+  },
+  {
+   "name": "pdf-lib",
+   "pkg": "pdf-lib",
+   "url": "https://github.com/Hopding/pdf-lib"
+  },
+  {
+   "name": "@pdf-lib/standard-fonts",
+   "pkg": "@pdf-lib/standard-fonts",
+   "in": "pdf-lib",
+   "url": "https://github.com/Hopding/standard-fonts"
+  },
+  {
+   "name": "@pdf-lib/upng",
+   "pkg": "@pdf-lib/upng",
+   "in": "pdf-lib",
+   "url": "https://github.com/Hopding/upng"
+  },
+  {
+   "name": "pako",
+   "pkg": "pako",
+   "in": "pdf-lib",
+   "url": "https://github.com/nodeca/pako"
+  },
+  {
+   "name": "tslib",
+   "pkg": "tslib",
+   "file": "pkg:LICENSE.txt",
+   "in": "pdf-lib",
+   "url": "https://github.com/microsoft/tslib"
+  },
+  {
+   "name": "diff-match-patch",
+   "pkg": "diff-match-patch",
+   "url": "https://github.com/JackuB/diff-match-patch"
+  },
+  {
+   "name": "Tesseract.js",
+   "pkg": "tesseract.js",
+   "url": "https://github.com/naptha/tesseract.js"
+  },
+  {
+   "name": "bmp-js",
+   "pkg": "bmp-js",
+   "in": "Tesseract.js",
+   "url": "https://github.com/shaozilee/bmp-js"
+  },
+  {
+   "name": "idb-keyval",
+   "pkg": "idb-keyval",
+   "in": "Tesseract.js",
+   "url": "https://github.com/jakearchibald/idb-keyval"
+  },
+  {
+   "name": "is-url",
+   "pkg": "is-url",
+   "in": "Tesseract.js",
+   "url": "https://github.com/segmentio/is-url"
+  },
+  {
+   "name": "regenerator-runtime",
+   "pkg": "regenerator-runtime",
+   "in": "Tesseract.js",
+   "url": "https://github.com/facebook/regenerator"
+  },
+  {
+   "name": "wasm-feature-detect",
+   "pkg": "wasm-feature-detect",
+   "in": "Tesseract.js",
+   "url": "https://github.com/GoogleChromeLabs/wasm-feature-detect"
+  },
+  {
+   "name": "zlib.js",
+   "pkg": "zlibjs",
+   "in": "Tesseract.js",
+   "url": "https://github.com/imaya/zlib.js"
+  },
+  {
+   "name": "Tesseract.js-core",
+   "pkg": "tesseract.js-core",
+   "url": "https://github.com/naptha/tesseract.js-core"
+  },
+  {
+   "name": "Tesseract OCR",
+   "file": "licenses/third_party/tesseract.txt",
+   "license": "Apache-2.0",
+   "in": "Tesseract.js-core",
+   "url": "https://github.com/tesseract-ocr/tesseract"
+  },
+  {
+   "name": "Leptonica",
+   "file": "licenses/third_party/leptonica.txt",
+   "license": "BSD-2-Clause",
+   "in": "Tesseract.js-core",
+   "url": "https://github.com/DanBloomberg/leptonica"
+  },
+  {
+   "name": "libjpeg (IJG)",
+   "file": "licenses/third_party/libjpeg.txt",
+   "license": "IJG",
+   "in": "Tesseract.js-core",
+   "url": "https://ijg.org"
+  },
+  {
+   "name": "GIFLIB",
+   "file": "licenses/third_party/giflib.txt",
+   "license": "MIT",
+   "in": "Tesseract.js-core",
+   "url": "https://giflib.sourceforge.net"
+  },
+  {
+   "name": "libpng",
+   "file": "licenses/third_party/libpng.txt",
+   "license": "libpng-2.0",
+   "in": "Tesseract.js-core",
+   "url": "https://github.com/pnggroup/libpng"
+  },
+  {
+   "name": "LibTIFF",
+   "file": "licenses/third_party/libtiff.txt",
+   "license": "libtiff",
+   "in": "Tesseract.js-core",
+   "url": "https://gitlab.com/libtiff/libtiff"
+  },
+  {
+   "name": "libwebp",
+   "file": "licenses/third_party/libwebp.txt",
+   "license": "BSD-3-Clause",
+   "in": "Tesseract.js-core",
+   "url": "https://github.com/webmproject/libwebp"
+  },
+  {
+   "name": "zlib",
+   "file": "licenses/third_party/zlib.txt",
+   "license": "Zlib",
+   "in": "Tesseract.js-core",
+   "url": "https://zlib.net"
+  },
+  {
+   "name": "OpenLibm",
+   "file": "licenses/third_party/openlibm.txt",
+   "license": "MIT, BSD-2-Clause 등",
+   "in": "Tesseract.js-core",
+   "url": "https://github.com/JuliaMath/openlibm"
+  },
+  {
+   "name": "Tesseract 학습 데이터 (한국어·영어, tessdata_best)",
+   "pkg": "@tesseract.js-data/kor",
+   "version": "4.0.0_best_int",
+   "file": "licenses/third_party/tesseract.txt",
+   "license": "Apache-2.0",
+   "url": "https://github.com/tesseract-ocr/tessdata_best",
+   "note": "학습 데이터를 담아 배포하는 @tesseract.js-data/kor·eng 패키지는 MIT 라이선스입니다(https://github.com/naptha/tessdata)."
+  }
+ ]
+}

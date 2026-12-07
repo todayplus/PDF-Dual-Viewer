@@ -16,7 +16,7 @@ exports.default = async function (ctx) {
   if (vi) {
     const v = ctx.packager.appInfo.version.split('.').map(Number);
     vi.setFileVersion(v[0], v[1], v[2], 0, 1033); vi.setProductVersion(v[0], v[1], v[2], 0, 1033);
-    vi.setStringValues({ lang: 1033, codepage: 1200 }, { FileDescription: 'PDF 듀얼뷰어', ProductName: 'PDF 듀얼뷰어', CompanyName: 'jkwoo', OriginalFilename: path.basename(file), InternalName: 'PDFDualViewer', LegalCopyright: 'jkwoo' });
+    vi.setStringValues({ lang: 1033, codepage: 1200 }, { FileDescription: 'PDF 듀얼뷰어', ProductName: 'PDF 듀얼뷰어', CompanyName: 'jkwoo', OriginalFilename: path.basename(file), InternalName: 'PDFDualViewer', LegalCopyright: '© 2026 jkwoo' });
     vi.outputToResourceEntries(res.entries);
   }
   res.outputResource(exe);

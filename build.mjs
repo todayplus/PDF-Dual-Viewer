@@ -45,7 +45,25 @@ const assets = {
 // one version for the app, the installer and the manual: electron/package.json
 const VERSION = JSON.parse(fs.readFileSync('electron/package.json', 'utf8')).version;
 const MANUAL_NAME = `PDF 듀얼뷰어 사용설명서 v${VERSION}.html`;
-const meta = manual => `<script>window.PDV_VERSION=${JSON.stringify(VERSION)};window.PDV_MANUAL=${JSON.stringify(manual)};</script>`;
+// open-source notices for 도움말 → 오픈소스 라이선스: licenses/oss.json + license texts (node_modules or licenses/third_party)
+const OSS = (() => {
+  const spec = JSON.parse(rd('licenses/oss.json'));
+  const texts = {}, keyOf = new Map();
+  const LICS = ['LICENSE', 'LICENSE.md', 'LICENSE.txt', 'LICENCE', 'LICENSE-MIT'];
+  const list = spec.list.map(e => {
+    const p = e.pkg ? JSON.parse(rd(`${NM}/${e.pkg}/package.json`)) : {};
+    const file = e.file ? (e.file.startsWith('pkg:') ? `${NM}/${e.pkg}/${e.file.slice(4)}` : e.file) : LICS.map(f => `${NM}/${e.pkg}/${f}`).find(f => fs.existsSync(f));
+    if (!file || !fs.existsSync(file)) throw new Error(`licenses/oss.json: no license text for ${e.name}`);
+    const t = rd(file).replace(/\r\n/g, '\n').replace(/[ \t]+$/gm, '').trim();
+    let k = keyOf.get(t); if (!k) { k = 't' + keyOf.size; keyOf.set(t, k); texts[k] = t; }
+    const license = (e.license || (typeof p.license === 'string' ? p.license : '')).replace(/^\((.*)\)$/, '$1');
+    if (!license) throw new Error(`licenses/oss.json: no license name for ${e.name}`);
+    return { name: e.name, version: e.version || p.version || '', license, in: e.in || '', url: e.url || '', note: e.note || '', t: k };
+  });
+  return { list, texts, electron: JSON.parse(rd('electron/package.json')).devDependencies?.electron || '' };
+})();
+const OSS_JSON = JSON.stringify(OSS).replace(/</g, '\\u003c');
+const meta = manual => `<script>window.PDV_VERSION=${JSON.stringify(VERSION)};window.PDV_MANUAL=${JSON.stringify(manual)};window.PDV_OSS=${OSS_JSON};</script>`;
 const put = (html, libs, manual = null) => html.replace('<!--LIBS-->', () => meta(manual) + '\n' + libs).replace('<!--APP-->', () => `{\n${app}\n}`);
 
 // single offline file

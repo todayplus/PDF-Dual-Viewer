@@ -1,4 +1,4 @@
-# PDF 듀얼뷰어 (PDF-Dual-Viewer) v1.10.0
+# PDF 듀얼뷰어 (PDF-Dual-Viewer) v1.10.1
 
 특허 실무용 로컬 PDF 뷰어. 본원과 인용발명 여러 건을 나란히 띄워 놓고 하이라이트·비교·대비표 작업을 한다.
 
@@ -78,3 +78,10 @@ npm run installer           # makensis로 PDF-Dual-Viewer-Setup-<버전>.exe 생
 ## 사용 라이브러리
 
 pdfjs-dist 4.10.38, pdf-lib 1.17.1, diff-match-patch 1.0.5, tesseract.js 7.0.0 + tesseract.js-core 6.1.2 (kor/eng 학습 데이터), Electron 45, electron-builder 26, NSIS 3.09
+
+오픈소스 고지 목록은 `licenses/oss.json`에 있고, 빌드할 때 각 라이브러리의 라이선스 전문(node_modules 또는 `licenses/third_party/`)을 모아 앱의 도움말 → **오픈소스 라이선스** 화면에 넣습니다. 라이브러리를 더하거나 빼면 이 목록도 함께 고칩니다.
+
+## 저작권
+
+© 2026 jkwoo. All rights reserved.
+이 저장소의 코드는 오픈소스 라이선스로 배포하지 않습니다. 사용한 오픈소스의 라이선스는 위 고지 목록과 앱의 도움말 → 오픈소스 라이선스를 따릅니다.
