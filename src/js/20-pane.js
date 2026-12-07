@@ -364,20 +364,21 @@ class Pane {
   pageAt(y, t = this.t) { const a = t.tops; let lo = 0, hi = a.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (a[m] <= y) lo = m; else hi = m - 1; } return Math.max(0, lo); }
   getPos(ay = 0) {
     const t = this.t, v = this.view;
-    if (!v.clientHeight) return t._hidPos || { i: t.cur, f: 0, x: 0.5 };       // pane hidden by the layout
+    if (!v.clientHeight || !t.tops.length || !t.pages[0]?.vp) return t._hidPos || { i: t.cur, f: 0, x: 0.5 };   // hidden by the layout, or not laid out yet
     const y = v.scrollTop + ay, i = this.pageAt(y), h = t.pages[i].vp.height + GAP, mx = v.scrollWidth - v.clientWidth;
     return { i, f: (y - t.tops[i]) / h, x: mx > 0 ? v.scrollLeft / mx : 0.5 };
   }
   setPos(pos, ay = 0) {
-    const t = this.t, v = this.view, i = clamp(pos.i, 0, t.pages.length - 1), h = t.pages[i].vp.height + GAP;
-    if (!v.clientHeight) { t._hidPos = { i, f: pos.f, x: pos.x }; t.cur = i; stripChanged(); return; }
+    const t = this.t, v = this.view, i = clamp(pos.i, 0, t.pages.length - 1);
+    if (!v.clientHeight || !t.tops.length || !t.pages[i]?.vp) { t._hidPos = { i, f: pos.f, x: pos.x }; t.cur = i; stripChanged(); return; }   // applied when the pane is laid out
+    const h = t.pages[i].vp.height + GAP;
     v.scrollTop = t.tops[i] + pos.f * h - ay;
     const mx = v.scrollWidth - v.clientWidth; if (mx > 0) v.scrollLeft = pos.x * mx;
   }
   go(i, y = null) {
     const t = this.t; if (!t?.doc) return;
     i = clamp(i, 0, t.pages.length - 1);
-    if (!this.view.clientHeight) { t._hidPos = { i, f: 0, x: 0.5 }; t.cur = i; stripChanged(); return; }
+    if (!this.view.clientHeight || !t.tops.length) { t._hidPos = { i, f: 0, x: 0.5 }; t.cur = i; stripChanged(); return; }
     this.view.scrollTop = t.tops[i] - GAP / 2 + (y == null ? 0 : y - this.view.clientHeight / 3);
     t.cur = i; this.updPage();
   }
@@ -385,8 +386,11 @@ class Pane {
     if (t !== this.t || !t.pages[i]) return;
     const tc = await textOf(t, i), p = t.pages[i];
     const it = tc.raw.items[itemAt(tc.st, off)];
+    if (!this.view.clientHeight || !p.vp || !t.tops.length) {
+      const y0 = it && p.vp ? p.vp.convertToViewportPoint(it.transform[4], it.transform[5])[1] / (p.vp.height + GAP) - 0.15 : 0;
+      t._hidPos = { i, f: clamp(y0, 0, 1), x: 0.5 }; t.cur = i; stripChanged(); return;
+    }
     const [x, y] = it ? p.vp.convertToViewportPoint(it.transform[4], it.transform[5]) : [0, 0];
-    if (!this.view.clientHeight) { t._hidPos = { i, f: clamp(y / (p.vp.height + GAP) - 0.15, 0, 1), x: 0.5 }; t.cur = i; stripChanged(); return; }
     this.view.scrollTop = t.tops[i] + y - this.view.clientHeight * 0.35;
     const cw = this.view.clientWidth, px = p.el.offsetLeft + x;
     if (px < this.view.scrollLeft || px > this.view.scrollLeft + cw - 60) this.view.scrollLeft = px - cw / 3;
@@ -439,8 +443,8 @@ class Pane {
     if (W < 40) return;
     let s = W / v.width; if (mode === 'page') s = Math.min(s, H / v.height);
     s = clamp(s, 0.2, 6);
-    if (quiet && Math.abs(s - t.scale) < 0.002 && t.tops.length) return;
-    const pos = t.tops.length && t.pages[0].vp ? this.getPos() : null;
+    if (quiet && Math.abs(s - t.scale) < 0.002 && t.tops.length) { if (t._hidPos && t.pages[0].vp) { const hp = t._hidPos; t._hidPos = null; this.setPos(hp); } return; }
+    const pos = t._hidPos || (t.tops.length && t.pages[0].vp ? this.getPos() : null); t._hidPos = null;
     t.scale = s; t.fit = mode; this.lastFit = mode;
     this.layout(); if (pos) this.setPos(pos); this.updZoom(); this.schedule();
   }

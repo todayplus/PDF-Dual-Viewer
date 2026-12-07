@@ -12,6 +12,7 @@ async def main():
         pg.on('pageerror', lambda e: errs.append('PE ' + str(e)))
         pg.on('console', lambda m: m.type == 'error' and errs.append(m.text[:200]))
         await pg.goto(URL); await pg.wait_for_timeout(2500)   # first run opens two samples in panes 1-2
+        await pg.click('[data-lay=h]'); await pg.wait_for_timeout(300)
         await pg.click('section.pane >> nth=0 >> .b-more'); await pg.click('section.pane >> nth=0 >> [data-m=newtab]')
         await pg.set_input_files('#fileIn', ['/home/claude/pdfapp/t/big.pdf', F + '청구항_보정후.pdf']); await pg.wait_for_timeout(3500)
         state = lambda: pg.evaluate("PDV.panes.map(P=>P.tabs.map(t=>(t===P.t?'*':'')+t.name.replace('.pdf','')+(t.hls.length?'['+t.hls.length+(t.dirty?'!':'')+']':'')))")

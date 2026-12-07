@@ -1,4 +1,4 @@
-# PDF 듀얼뷰어 (PDF-Dual-Viewer) v1.6.0
+# PDF 듀얼뷰어 (PDF-Dual-Viewer) v1.6.1
 
 특허 실무용 로컬 PDF 뷰어. 본원과 인용발명 여러 건을 나란히 띄워 놓고 하이라이트·비교·대비표 작업을 한다.
 
@@ -7,6 +7,7 @@
 - 창 2개 기본, 최대 6개까지 확장 (단일 / 좌우 / 상하 / 격자 배치, 경계선 드래그로 크기 조절)
 - '본원 고정 + 바꿔 보기' 배치: 1번 창 왼쪽 고정, 오른쪽에 다른 창 하나, 나머지 창은 맨 오른쪽 미리보기 카드(현재 쪽 그림)를 눌러 바꾸기 (v1.5.0, v1.5.1부터 기본 배치)
 - 창마다 탭, 페이지 미리보기, 목차, 하이라이트 목록
+- 사용설명서(HTML): 도움말 창의 '사용설명서 열기', 시작 메뉴 바로가기 — 앱과 같은 버전으로 함께 갱신 (v1.6.1)
 - 인쇄(Ctrl P, 창 머리의 프린터 아이콘): 여러 문서·쪽 범위 선택, 하이라이트 포함, 표시 목록 첨부, 가로 도면은 세로로 돌려 인쇄 — 프린터는 시스템 인쇄 창에서 선택(연결·네트워크 프린터) (v1.6.0)
 - 탭 닫기·복원(위쪽 띠 '탭 닫기'): 열린 탭을 창별 체크박스로 골라 닫기·모두 닫기, 최근 닫은 탭을 골라 원래 창·보던 쪽·저장 안 한 표시까지 다시 열기, Ctrl Shift T (v1.4.0)
 - 미리보기 패널: 창마다 켜고 끄기(창 번호 옆 아이콘, T), 모든 창 한꺼번에(위쪽 띠 '미리보기', Shift T) (v1.3.1)
@@ -34,6 +35,16 @@
 | `build.mjs` | 빌드 스크립트 (단일 HTML / 호스팅용 / Electron용) |
 | `electron/` | 윈도우 앱 (main.js, preload.js, installer.nsi, 아이콘) |
 | `t/` | 자동 테스트(Playwright) 스크립트와 테스트용 PDF |
+| `manual/manual.html` | 사용설명서 본문 (`{{VERSION}}`·`{{FIG 이름|설명}}`·`{{KEYS}}`·`{{CHANGELOG}}` 자리표시) |
+| `manual/shots.py` | 설명서 화면 사진 촬영 → `manual/img/*.webp`, `manual/shots.json`(번호 표시 위치) |
+| `manual/changelog.json` | 버전 기록 (맨 위가 현재 버전이어야 빌드됨) |
+
+## 버전과 사용설명서
+
+- 버전은 `electron/package.json`의 `version` 한 곳에서만 바꿉니다. 빌드하면 앱(도움말 창 제목), 설치 파일 이름, 사용설명서 제목·파일 이름에 같은 버전이 들어갑니다.
+- 버전을 올릴 때 `manual/changelog.json` 맨 위에 그 버전 항목을 추가합니다(없으면 빌드가 멈춥니다).
+- 화면이 바뀌었으면 `node build.mjs` 후 `python3 manual/shots.py`로 사진을 다시 찍고 한 번 더 `node build.mjs`.
+- 결과: `dist/manual/PDF 듀얼뷰어 사용설명서 v버전.html` (앱·설치 파일·웹 버전에도 같은 설명서가 들어감)
 
 ## 빌드
 
@@ -44,7 +55,7 @@ node build.mjs              # dist/local/PDF 듀얼뷰어.html, dist/artifact/, 
 cd electron
 npm install
 npm run pack                # release/win-unpacked (electron-builder, dir 타깃)
-npm run installer           # makensis로 PDF-Dual-Viewer-Setup-1.6.0.exe 생성
+npm run installer           # makensis로 PDF-Dual-Viewer-Setup-<버전>.exe 생성 (버전은 package.json)
 ```
 
 - 설치 프로그램은 사용자 단위 설치(%LOCALAPPDATA%\Programs\PDFDualViewer)이고, PDF 파일 연결을 등록한다.

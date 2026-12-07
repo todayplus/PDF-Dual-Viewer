@@ -13,7 +13,7 @@ async def main():
         errs = []
         pg.on('pageerror', lambda e: errs.append('PE ' + str(e)))
         pg.on('console', lambda m: m.type == 'error' and errs.append(m.text[:200]))
-        await pg.goto(URL); await pg.wait_for_timeout(2500)
+        await pg.goto(URL); await pg.wait_for_timeout(2500); await pg.click('[data-lay=h]'); await pg.wait_for_timeout(300)
         names = lambda: pg.evaluate("PDV.panes.map(p=>p.t&&p.t.doc?p.t.name.replace('.pdf',''):'-')")
         pnos = lambda: pg.evaluate("[...document.querySelectorAll('#panes > section.pane')].map(e=>e.querySelector('.pno').textContent+':'+(e.querySelector('.fname').textContent.replace('.pdf','')))")
 

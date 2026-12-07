@@ -77,6 +77,16 @@ ipcMain.handle('read', async (e, p) => {
   lastDir = path.dirname(p);
   return fs.promises.readFile(p);
 });
+// user manual (built with the same version as the app) in its own window
+let manualWin = null;
+ipcMain.handle('open-manual', () => {
+  if (manualWin && !manualWin.isDestroyed()) { manualWin.show(); manualWin.focus(); return true; }
+  manualWin = new BrowserWindow({ width: 1240, height: 900, title: 'PDF 듀얼뷰어 사용설명서', autoHideMenuBar: true, icon: path.join(__dirname, 'build', 'icon.png'), webPreferences: { contextIsolation: true, sandbox: true } });
+  manualWin.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  manualWin.loadFile(path.join(__dirname, 'app', 'manual.html'));
+  manualWin.on('closed', () => { manualWin = null; });
+  return true;
+});
 // print the page as it is laid out for print media; the system print window lists local and network printers
 ipcMain.handle('print', e => new Promise(res => {
   try { e.sender.print({ silent: false, printBackground: true, margins: { marginType: 'none' } }, (ok, why) => res({ ok, why: why || '' })); }

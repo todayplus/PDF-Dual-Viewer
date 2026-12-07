@@ -9,7 +9,7 @@ async def main():
         ctx = await b.new_context(viewport={'width': 1853, 'height': 1000})
         await ctx.add_init_script("window.showOpenFilePicker=undefined; if(!sessionStorage.k){localStorage.clear();sessionStorage.k=1}")
         pg = await ctx.new_page(); errs = []
-        pg.on('pageerror', lambda e: errs.append('PE ' + str(e)))
+        pg.on('pageerror', lambda e: errs.append('PE ' + str(e) + ' @ ' + (e.stack or '')[:600]))
         pg.on('console', lambda m: m.type == 'error' and errs.append(m.text[:200]))
         await pg.goto(URL); await pg.wait_for_timeout(2500)
         # pane1: big.pdf (main), pane2: 예시B, pane3: big2.pdf, pane4: 청구항_보정후

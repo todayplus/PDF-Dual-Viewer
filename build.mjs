@@ -42,7 +42,11 @@ const assets = {
   ocrKor: fs.readFileSync(`${NM}/@tesseract.js-data/kor/4.0.0_best_int/kor.traineddata.gz`).toString('base64'),
   ocrEng: fs.readFileSync(`${NM}/@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz`).toString('base64'),
 };
-const put = (html, libs) => html.replace('<!--LIBS-->', () => libs).replace('<!--APP-->', () => `{\n${app}\n}`);
+// one version for the app, the installer and the manual: electron/package.json
+const VERSION = JSON.parse(fs.readFileSync('electron/package.json', 'utf8')).version;
+const MANUAL_NAME = `PDF 듀얼뷰어 사용설명서 v${VERSION}.html`;
+const meta = manual => `<script>window.PDV_VERSION=${JSON.stringify(VERSION)};window.PDV_MANUAL=${JSON.stringify(manual)};</script>`;
+const put = (html, libs, manual = null) => html.replace('<!--LIBS-->', () => meta(manual) + '\n' + libs).replace('<!--APP-->', () => `{\n${app}\n}`);
 
 // single offline file
 const localLibs = [
@@ -50,7 +54,7 @@ const localLibs = [
   `<script type="module">${pdfjs}</script>`,
   `<script>window.__PDV_ASSETS__=${JSON.stringify(assets)};</script>`,
 ].join('\n');
-const local = put(shell, localLibs);
+const local = put(shell, localLibs, MANUAL_NAME);
 fs.mkdirSync('dist/local', { recursive: true });
 const localOut = 'dist/local/PDF 듀얼뷰어.html';
 fs.writeFileSync(localOut, local);
@@ -65,6 +69,38 @@ fs.writeFileSync('dist/artifact/lib/pdf-lib.min.js', pdflib);
 fs.writeFileSync('dist/artifact/lib/dmp.js', dmp);
 fs.writeFileSync('dist/artifact/lib/tesseract.min.js', tess);
 for (const [k, v] of Object.entries(assets)) fs.writeFileSync(`dist/artifact/lib/${k}.js`, `(self.__PDV_ASSETS__=self.__PDV_ASSETS__||{})[${JSON.stringify(k)}]=${JSON.stringify(v)};`);
-fs.writeFileSync('dist/artifact/index.html', put(shell, `<script src="lib/pdf-lib.min.js"></script>\n<script src="lib/dmp.js"></script>\n<script type="module" src="lib/pdfjs.js"></script>`));
+fs.writeFileSync('dist/artifact/index.html', put(shell, `<script src="lib/pdf-lib.min.js"></script>\n<script src="lib/dmp.js"></script>\n<script type="module" src="lib/pdfjs.js"></script>`, 'manual.html'));
+
+// ---------- user manual: manual/manual.html + screenshots (manual/shots.py) + version + changelog + shortcut list ----------
+{
+  const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const shots = JSON.parse(fs.readFileSync('manual/shots.json', 'utf8'));
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(new Date());
+  const sprite = shell.match(/<svg width="0" height="0"[\s\S]*?<\/svg>/)[0];
+  const ui = fs.readFileSync('src/js/50-ui.js', 'utf8');
+  const rowsSrc = ui.slice(ui.indexOf('/*HELP*/') + 8, ui.indexOf('/*END*/'));
+  const rows = new Function(`return ${rowsSrc}`)();
+  const keyCell = k => /[가-힣]/.test(k) && !/Ctrl|Shift/.test(k) ? `<b>${esc(k)}</b>` : k.split(' / ').map(x => `<kbd>${esc(x)}</kbd>`).join(' / ');
+  const keys = rows.map(([k, v, only]) => `<tr><td class="k">${keyCell(k)}</td><td>${esc(v)}${only ? ' <small>(윈도우 앱)</small>' : ''}</td></tr>`).join('\n');
+  const log = JSON.parse(fs.readFileSync('manual/changelog.json', 'utf8'));
+  if (log[0]?.v !== VERSION) throw new Error(`manual/changelog.json has no entry for v${VERSION} — add one at the top`);
+  const changelog = log.map(e => `<h4><span class="ver">v${esc(e.v)}</span>${e.date ? `<small>${esc(e.date)}</small>` : ''}</h4><ul>${e.items.map(i => `<li>${esc(i)}</li>`).join('')}</ul>`).join('\n');
+  const fig = (name, cap) => {
+    const sh = shots[name]; if (!sh) throw new Error('no screenshot: ' + name);
+    const img = fs.readFileSync(`manual/img/${name}.webp`).toString('base64');
+    const below = sh.marks.some(m => m.below), mw = sh.cw && sh.cw < 900 ? ` style="max-width:${Math.round(sh.cw * 1.15)}px"` : '';
+    return `<figure class="fig"><div class="shot${below ? ' below' : ''}"${mw}><img src="data:image/webp;base64,${img}" alt="${esc(cap)}" width="${sh.w}" height="${sh.h}" loading="lazy">`
+      + sh.marks.map(m => `<span class="mk${m.below ? ' b' : ''}" style="left:${m.x}%;top:${m.y}%">${m.n}</span>`).join('') + `</div><figcaption>${cap}</figcaption></figure>`;
+  };
+  let man = fs.readFileSync('manual/manual.html', 'utf8')
+    .replace('{{SPRITE}}', () => sprite).replace('{{KEYS}}', () => keys).replace('{{CHANGELOG}}', () => changelog)
+    .replace(/\{\{FIG ([a-z0-9]+)\|([^}]*)\}\}/g, (_, n, c) => fig(n, c))
+    .replace(/\{\{VERSION\}\}/g, VERSION).replace(/\{\{DATE\}\}/g, today);
+  const left = man.match(/\{\{[^}]*\}\}/); if (left) throw new Error('manual placeholder left: ' + left[0]);
+  fs.rmSync('dist/manual', { recursive: true, force: true }); fs.mkdirSync('dist/manual', { recursive: true });
+  for (const f of fs.readdirSync('dist/local')) if (f.includes('사용설명서')) fs.rmSync(`dist/local/${f}`);
+  for (const out of [`dist/manual/${MANUAL_NAME}`, `dist/local/${MANUAL_NAME}`, 'electron/app/manual.html', 'dist/artifact/manual.html']) fs.writeFileSync(out, man);
+  console.log(`dist/manual/${MANUAL_NAME}`, (Buffer.byteLength(man) / 1048576).toFixed(2) + ' MB');
+}
 
 for (const f of [localOut, 'dist/artifact/index.html']) console.log(f, (fs.statSync(f).size / 1048576).toFixed(2) + ' MB');

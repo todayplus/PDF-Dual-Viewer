@@ -5,7 +5,9 @@ Unicode true
 
 !define APPNAME "PDF 듀얼뷰어"
 !define APPID "PDFDualViewer"
-!define VERSION "1.6.0"
+!ifndef VERSION
+  !error "VERSION is passed by npm run installer (from package.json)"
+!endif
 !define EXE "PDFDualViewer.exe"
 !define PROGID "PDFDualViewer.pdf"
 !define SRC "release\win-unpacked"
@@ -77,6 +79,8 @@ Section "Install"
   File "/oname=pdf.ico" "build\pdf.ico"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   CreateShortcut "$SMPROGRAMS\${APPNAME}.lnk" "$INSTDIR\${EXE}" "" "$INSTDIR\${EXE}" 0
+  File "/oname=$INSTDIR\${APPNAME} 사용설명서.html" "app\manual.html"
+  CreateShortcut "$SMPROGRAMS\${APPNAME} 사용설명서.lnk" "$INSTDIR\${APPNAME} 사용설명서.html"
   CreateShortcut "$DESKTOP\${APPNAME}.lnk" "$INSTDIR\${EXE}" "" "$INSTDIR\${EXE}" 0
 
   ; PDF file association for this user: appears under "연결 프로그램" and in Windows default apps
@@ -115,6 +119,7 @@ SectionEnd
 
 Section "Uninstall"
   Delete "$SMPROGRAMS\${APPNAME}.lnk"
+  Delete "$SMPROGRAMS\${APPNAME} 사용설명서.lnk"
   Delete "$DESKTOP\${APPNAME}.lnk"
   RMDir /r "$INSTDIR"
   DeleteRegKey HKCU "Software\Classes\${PROGID}"

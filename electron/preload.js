@@ -10,5 +10,6 @@ contextBridge.exposeInMainWorld('pdvNative', {
   pickFolder: () => ipcRenderer.invoke('pick-folder'),
   scanFolder: dir => ipcRenderer.invoke('scan-folder', dir),
   print: () => ipcRenderer.invoke('print'),
+  openManual: () => ipcRenderer.invoke('open-manual'),
   pathOf: file => { try { return webUtils.getPathForFile(file); } catch { return ''; } },
 });

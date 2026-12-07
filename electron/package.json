@@ -1,7 +1,7 @@
 {
   "name": "pdf-dual-viewer",
   "productName": "PDF 듀얼뷰어",
-  "version": "1.6.0",
+  "version": "1.6.1",
   "description": "두 PDF를 나란히 보며 형광펜·비교·대비표를 만드는 PC용 뷰어",
   "main": "main.js",
   "author": "jkwoo",
@@ -10,7 +10,7 @@
   "scripts": {
     "start": "electron .",
     "pack": "electron-builder --win dir --x64",
-    "installer": "makensis -INPUTCHARSET UTF8 installer.nsi",
+    "installer": "node build/installer.js",
     "dist": "npm run pack && npm run installer"
   },
   "devDependencies": {
