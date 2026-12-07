@@ -9,7 +9,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 URL = 'file://' + os.path.join(ROOT, 'dist/local/PDF 듀얼뷰어.html').replace(' ', '%20')
 T = os.path.join(ROOT, 't/folder/')
 OUT = os.path.join(ROOT, 'manual/img'); os.makedirs(OUT, exist_ok=True)
-W, H, DSF = 1760, 1000, 2
+W, H, DSF = 1800, 1000, 2
 SHOTS = {}
 
 def J(x): print(json.dumps(x, ensure_ascii=False), flush=True)
@@ -76,7 +76,7 @@ async def main():
 
         # --- top bar (two halves) with numbered items
         tb = await R('header.top') or await R('.top')
-        items = ['#b-folder', '.seg[aria-label="화면 배치"]', '#pcount', '#b-sides', '#b-sync', '#swatches', '#kinds', '#b-mtext', '#b-marea', '#b-compare', '#b-terms', '#b-table', '#b-tabs', '#b-night', '#b-help']
+        items = ['#b-folder', '.seg[aria-label="화면 배치"]', '#pcount', '#b-sides', '#b-sync', '#swatches', '#kinds', '#b-mtext', '#b-marea', '#b-compare', '#b-terms', '#b-table', '#b-tabs', '#b-sharp', '#b-night', '#b-help']
         rects = [await R(s) for s in items]
         split = (rects[7]['x'] - 6)
         await shot('topbar1', {'x': 0, 'y': tb['y'], 'w': split, 'h': tb['h']}, [(k + 1, r, 'below') for k, r in enumerate(rects[:7])])
@@ -202,6 +202,27 @@ async def main():
         d = await R('#dlg')
         await shot('ocr', {'x': d['x'] - 10, 'y': d['y'] - 10, 'w': d['w'] + 20, 'h': d['h'] + 20})
         await pg.keyboard.press('Escape'); await pg.wait_for_timeout(300)
+
+        # --- 스캔 문서 선명하게: a gazette-style scan at 100 % screen scaling, option off vs on (side by side)
+        c1 = await b.new_context(viewport={'width': 1694, 'height': 1000}, device_scale_factor=1, locale='ko-KR')
+        await c1.add_init_script("window.showOpenFilePicker=undefined; localStorage.clear()")
+        p1 = await c1.new_page(); await p1.goto(URL); await p1.wait_for_timeout(2500)
+        await p1.click('section.pane >> nth=1 >> .b-more'); await p1.click('section.pane >> nth=1 >> [data-m=newtab]')
+        await p1.set_input_files('#fileIn', [os.path.join(ROOT, 't/scan/공보스캔_컬러.pdf')]); await p1.wait_for_timeout(3000)
+        r = await p1.evaluate("(()=>{const r=PDV.panes[1].t.pages[0].el.getBoundingClientRect();return {x:r.left,y:r.top,w:r.width}})()")
+        cl = {'x': round(r['x'] + 20), 'y': round(r['y'] + 20), 'width': 400, 'height': 300}
+        on = Image.open(io.BytesIO(await p1.screenshot(clip=cl))).convert('RGB')
+        await p1.keyboard.press('d'); await p1.wait_for_timeout(1500)
+        off = Image.open(io.BytesIO(await p1.screenshot(clip=cl))).convert('RGB')
+        await c1.close()
+        from PIL import ImageDraw, ImageFont
+        f = ImageFont.truetype('/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc', 30)
+        im = Image.new('RGB', (2 * 800 + 24, 600 + 52), (238, 240, 244)); d = ImageDraw.Draw(im)
+        for k, (x, lab, col) in enumerate([(off, '끔', (110, 116, 128)), (on, '켬', (232, 62, 140))]):
+            im.paste(x.resize((800, 600), Image.NEAREST), (k * 824, 52)); d.text((k * 824 + 8, 6), lab, font=f, fill=col)
+        im.save(os.path.join(OUT, 'sharp.webp'), 'WEBP', quality=88, method=6)
+        SHOTS['sharp'] = {'w': im.width, 'h': im.height, 'cw': 824, 'marks': []}
+        J({'shot': 'sharp', 'size': [im.width, im.height]})
 
         # --- tab close / restore panel
         await pg.evaluate("void PDV.closeTabs([PDV.panes[1].t])"); await pg.wait_for_timeout(500)

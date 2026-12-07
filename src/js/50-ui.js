@@ -392,7 +392,7 @@ function toggleSync() {
 }
 function setNight(v) { S.night = v; LS.set('night', v); document.documentElement.classList.toggle('night', v); $('#b-night').setAttribute('aria-pressed', v); }
 /* the build reads this list for the manual's shortcut table: keep it a plain array literal */
-const HELP_ROWS = /*HELP*/[['Ctrl O', '파일 열기 (새 탭)'], ['Ctrl W / Ctrl Tab', '탭 닫기 / 다음 탭', 'app'], ['Ctrl P', '인쇄 — 문서·쪽 범위를 고른 뒤 인쇄 창에서 프린터(연결·네트워크) 선택, 하이라이트도 함께 인쇄'], ['탭 닫기 (위쪽 띠)', '열린 탭을 창별로 체크해 닫거나 모두 닫기 · 최근 닫은 탭을 골라 원래 창·보던 쪽으로 다시 열기'], ['Ctrl Shift T', '마지막으로 닫은 탭 다시 열기 (윈도우 앱)'], ['Ctrl S / Ctrl Shift S', '저장 / 다른 이름으로 저장'], ['Ctrl F', '검색 (선택한 글자로 바로 검색)'], ['G', '쪽·식별번호·청구항 입력칸으로 이동 (12 → 12쪽, 0012 → [0012], c3 → 청구항 3)'], ['Ctrl Z / Ctrl Y', '실행 취소 / 다시 실행'], ['Ctrl + / Ctrl − / Ctrl 0', '확대 / 축소 / 폭 맞춤 (Ctrl+휠도 가능)'], ['H', '바로 칠하기 켜기·끄기'], ['A', '영역(사각형) 표시'], ['1 ~ 5', '선택한 글자를 해당 색으로 칠하기 (선택 없으면 색만 바꿈)'], ['S', '동기 스크롤 켜기·끄기'], ['N / P', '비교 중 다음 / 이전 바뀐 곳'], ['T / Shift T', '이 창의 미리보기 패널 열기·닫기 / 모든 창 한꺼번에 (위쪽 띠의 미리보기 버튼과 같음)'], ['[ / ]', '이전 창 / 다음 창으로 이동'], ['창 추가 / 닫기', '위쪽 띠의 − 2창 + 로 최대 6개 (파일 여러 개를 한꺼번에 열면 창이 자동으로 늘어납니다)'], ['본원 고정 + 바꿔 보기', '배치 버튼 맨 오른쪽 — 1번 창은 왼쪽 고정, 오른쪽에 다른 창 하나, 나머지 창은 맨 오른쪽 미리보기 카드로 표시 (카드를 누르거나 [ / ] 키로 오른쪽 창 바꾸기, 카드를 위아래로 끌어 순서 바꾸기, 탐색기의 PDF를 카드 사이에 놓으면 새 창·카드 위에 놓으면 그 창의 탭으로 열기, 가운데 경계선을 끌어 폭 조절)'], ['창 순서 바꾸기', '창 머리의 번호·파일 이름을 끌어 다른 창의 앞(왼쪽·위)이나 뒤(오른쪽·아래)에 놓기 — 한 창 보기에서는 위쪽 띠의 창 번호를 끌기, 더보기 메뉴의 "창 순서 앞으로/뒤로"도 가능'], ['탭 옮기기', '탭을 끌어 순서를 바꾸거나, 다른 창에 놓아 그 창으로 옮기기 (Esc로 취소)'], ['← / →', '이전 쪽 / 다음 쪽'], ['Ctrl·Shift + 썸네일', '여러 쪽 골라 추출'], ['Delete', '고른 표시 지우기'], ['Esc', '팝업·검색·모드 닫기']]/*END*/;
+const HELP_ROWS = /*HELP*/[['Ctrl O', '파일 열기 (새 탭)'], ['Ctrl W / Ctrl Tab', '탭 닫기 / 다음 탭', 'app'], ['Ctrl P', '인쇄 — 문서·쪽 범위를 고른 뒤 인쇄 창에서 프린터(연결·네트워크) 선택, 하이라이트도 함께 인쇄'], ['탭 닫기 (위쪽 띠)', '열린 탭을 창별로 체크해 닫거나 모두 닫기 · 최근 닫은 탭을 골라 원래 창·보던 쪽으로 다시 열기'], ['Ctrl Shift T', '마지막으로 닫은 탭 다시 열기 (윈도우 앱)'], ['Ctrl S / Ctrl Shift S', '저장 / 다른 이름으로 저장'], ['Ctrl F', '검색 (선택한 글자로 바로 검색)'], ['G', '쪽·식별번호·청구항 입력칸으로 이동 (12 → 12쪽, 0012 → [0012], c3 → 청구항 3)'], ['Ctrl Z / Ctrl Y', '실행 취소 / 다시 실행'], ['Ctrl + / Ctrl − / Ctrl 0', '확대 / 축소 / 폭 맞춤 (Ctrl+휠도 가능)'], ['H', '바로 칠하기 켜기·끄기'], ['A', '영역(사각형) 표시'], ['D', '스캔 문서 선명하게 켜기·끄기 — 스캔(이미지)으로 된 쪽의 흐린 글자를 진하고 또렷하게 (위쪽 띠 오른쪽 반쪽 원 버튼, 글자로 된 PDF는 그대로)'], ['1 ~ 5', '선택한 글자를 해당 색으로 칠하기 (선택 없으면 색만 바꿈)'], ['S', '동기 스크롤 켜기·끄기'], ['N / P', '비교 중 다음 / 이전 바뀐 곳'], ['T / Shift T', '이 창의 미리보기 패널 열기·닫기 / 모든 창 한꺼번에 (위쪽 띠의 미리보기 버튼과 같음)'], ['[ / ]', '이전 창 / 다음 창으로 이동'], ['창 추가 / 닫기', '위쪽 띠의 − 2창 + 로 최대 6개 (파일 여러 개를 한꺼번에 열면 창이 자동으로 늘어납니다)'], ['본원 고정 + 바꿔 보기', '배치 버튼 맨 오른쪽 — 1번 창은 왼쪽 고정, 오른쪽에 다른 창 하나, 나머지 창은 맨 오른쪽 미리보기 카드로 표시 (카드를 누르거나 [ / ] 키로 오른쪽 창 바꾸기, 카드를 위아래로 끌어 순서 바꾸기, 탐색기의 PDF를 카드 사이에 놓으면 새 창·카드 위에 놓으면 그 창의 탭으로 열기, 가운데 경계선을 끌어 폭 조절)'], ['창 순서 바꾸기', '창 머리의 번호·파일 이름을 끌어 다른 창의 앞(왼쪽·위)이나 뒤(오른쪽·아래)에 놓기 — 한 창 보기에서는 위쪽 띠의 창 번호를 끌기, 더보기 메뉴의 "창 순서 앞으로/뒤로"도 가능'], ['탭 옮기기', '탭을 끌어 순서를 바꾸거나, 다른 창에 놓아 그 창으로 옮기기 (Esc로 취소)'], ['← / →', '이전 쪽 / 다음 쪽'], ['Ctrl·Shift + 썸네일', '여러 쪽 골라 추출'], ['Delete', '고른 표시 지우기'], ['Esc', '팝업·검색·모드 닫기']]/*END*/;
 function openManual() {
   if (NATIVE?.openManual) { NATIVE.openManual(); return; }
   const w = window.PDV_MANUAL && window.open(window.PDV_MANUAL, '_blank');
@@ -429,6 +429,7 @@ function init() {
   $('#b-mtext').onclick = () => setMode(S.mode === 'text' ? null : 'text');
   $('#b-marea').onclick = () => setMode(S.mode === 'area' ? null : 'area');
   $('#b-night').onclick = () => setNight(!S.night);
+  $('#b-sharp').onclick = () => setSharp(!SCAN.on); setSharp(SCAN.on, true);
   $('#b-help').onclick = showHelp;
   $('#b-folder').onclick = () => pickFolder(panes[S.active]);
   $('#b-lastdir').onclick = reopenLastDir;
@@ -501,7 +502,7 @@ function init() {
   document.addEventListener('dragover', e => e.preventDefault());
   document.addEventListener('drop', e => e.preventDefault());
 
-  window.PDV = { panes, S, addPane, removePane, movePane, closeTabs, restoreClosed, showUpdateBar, checkUpdate, applyLayout, jumpTo, runCompare, tableRows, xlsx, addTerm, runOcr, ocrPage, buildIndex, endCompare, gotoChange, changesToHighlights, termsToHighlights, openPaths };
+  window.PDV = { panes, S, SCAN, setSharp, sharpenCanvas, addPane, removePane, movePane, closeTabs, restoreClosed, showUpdateBar, checkUpdate, applyLayout, jumpTo, runCompare, tableRows, xlsx, addTerm, runOcr, ocrPage, buildIndex, endCompare, gotoChange, changesToHighlights, termsToHighlights, openPaths };
   if (NATIVE) {
     S.recent = LS.get('recentNative', []).map(x => ({ name: x.name, native: x.native, path: '' }));
     const ld = LS.get('lastDirNative', null); if (ld) showLastDir({ name: baseName(ld), native: ld });
@@ -540,6 +541,7 @@ function onKey(e) {
   }
   if (k === 'h') setMode(S.mode === 'text' ? null : 'text');
   else if (k === 'a') setMode(S.mode === 'area' ? null : 'area');
+  else if (k === 'd') setSharp(!SCAN.on);
   else if (k === 's') toggleSync();
   else if (k === 't') { if (e.shiftKey) toggleAllSides(); else P.toggleSide(); }
   else if (k === 'g' && P.doc) { e.preventDefault(); P.pnum.focus(); }

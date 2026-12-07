@@ -501,10 +501,12 @@ class Pane {
     const p = t.pages[i], vp = this.vpOf(t, i), scale = t.scale, rot = t.rot;
     let k = window.devicePixelRatio || 1; if (vp.width * vp.height * k * k > MAX_PX) k = Math.sqrt(MAX_PX / (vp.width * vp.height));
     const cv = document.createElement('canvas'); cv.width = Math.max(1, Math.floor(vp.width * k)); cv.height = Math.max(1, Math.floor(vp.height * k));
-    const task = p.proxy.render({ canvasContext: cv.getContext('2d', { alpha: false }), viewport: vp, transform: [cv.width / vp.width, 0, 0, cv.height / vp.height, 0, 0] });
+    const task = p.proxy.render({ canvasContext: cv.getContext('2d', { alpha: false, willReadFrequently: !!(p.scan && SCAN.on) }), viewport: vp, transform: [cv.width / vp.width, 0, 0, cv.height / vp.height, 0, 0] });
     p.task = task;
     await task.promise;
     p.task = null;
+    if (scale !== t.scale || rot !== t.rot) return;
+    p.sharp = await sharpenIfScan(p, cv);
     if (scale !== t.scale || rot !== t.rot) return;
     if (p.canvas) { p.canvas.width = 0; p.canvas.replaceWith(cv); } else p.el.prepend(cv);
     p.canvas = cv; p.stale = false;
@@ -524,7 +526,8 @@ class Pane {
   async renderThumb(t, i) {
     const p = t.pages[i], v1 = this.vpOf(t, i, 1), vp = this.vpOf(t, i, 112 / v1.width), d = Math.min(2, window.devicePixelRatio || 1);
     const cv = document.createElement('canvas'); cv.width = Math.round(vp.width * d); cv.height = Math.round(vp.height * d);
-    await p.proxy.render({ canvasContext: cv.getContext('2d', { alpha: false }), viewport: vp, transform: [d, 0, 0, d, 0, 0] }).promise;
+    await p.proxy.render({ canvasContext: cv.getContext('2d', { alpha: false, willReadFrequently: !!(p.scan && SCAN.on) }), viewport: vp, transform: [d, 0, 0, d, 0, 0] }).promise;
+    await sharpenIfScan(p, cv);
     const box = $('.tc', p.th), old = $('canvas', box);
     if (old) old.replaceWith(cv); else box.prepend(cv);
     p.thumbDone = true;
