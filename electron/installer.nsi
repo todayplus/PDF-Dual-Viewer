@@ -47,7 +47,7 @@ VIProductVersion "${VERSION}.0"
 VIAddVersionKey /LANG=${LANG_KOREAN} "ProductName" "${APPNAME}"
 VIAddVersionKey /LANG=${LANG_KOREAN} "FileDescription" "${APPNAME} 설치 프로그램"
 VIAddVersionKey /LANG=${LANG_KOREAN} "CompanyName" "jkwoo"
-VIAddVersionKey /LANG=${LANG_KOREAN} "LegalCopyright" "jkwoo"
+VIAddVersionKey /LANG=${LANG_KOREAN} "LegalCopyright" "© 2026 jkwoo"
 VIAddVersionKey /LANG=${LANG_KOREAN} "FileVersion" "${VERSION}"
 VIAddVersionKey /LANG=${LANG_KOREAN} "ProductVersion" "${VERSION}"
 
