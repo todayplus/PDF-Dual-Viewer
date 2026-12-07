@@ -1,4 +1,4 @@
-# PDF 듀얼뷰어 (PDF-Dual-Viewer) v1.8.0
+# PDF 듀얼뷰어 (PDF-Dual-Viewer) v1.10.0
 
 특허 실무용 로컬 PDF 뷰어. 본원과 인용발명 여러 건을 나란히 띄워 놓고 하이라이트·비교·대비표 작업을 한다.
 
@@ -56,6 +56,9 @@
    - 제목이 `vX.Y.Z:`로 시작하는 기록에 같은 이름의 태그를 붙이고,
    - 그 버전의 릴리스가 아직 없으면 윈도우에서 앱·설치 파일·사용설명서를 만들어 **Releases**에 올립니다.
 4. 태그(`v1.7.0`)를 직접 올려도 되고, Actions 탭의 **Run workflow**로 시험 빌드를 할 수도 있습니다(릴리스가 이미 있으면 결과는 Artifacts에만 남음).
+5. 같은 push로 `.github/workflows/pages.yml`이 웹 버전(`dist/web`, PWA)을 만들어 `gh-pages` 가지에 올립니다.
+   주소는 **https://todayplus.github.io/PDF-Dual-Viewer/** 이고, 휴대폰·태블릿·PC에서 홈 화면(바탕 화면)에 앱으로 설치할 수 있습니다.
+   처음 한 번은 Settings → Pages 에서 Source를 *Deploy from a branch*, Branch를 `gh-pages` / `(root)`로 맞춰 둡니다.
 
 ## 빌드
 

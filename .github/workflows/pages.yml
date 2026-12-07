@@ -1,0 +1,45 @@
+# 웹앱(PWA) 배포 — main에 올라올 때마다 웹 버전을 만들어 gh-pages 가지에 올립니다.
+# 주소: https://todayplus.github.io/PDF-Dual-Viewer/
+# 처음 한 번은 저장소 Settings → Pages 에서 Source 를 "Deploy from a branch", Branch 를 gh-pages / (root) 로 맞춰 두어야 합니다.
+name: 웹앱(PWA) 배포
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  web:
+    name: 웹 버전 만들어 올리기
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: 웹 버전 만들기
+        run: |
+          npm ci
+          node build.mjs
+
+      - name: gh-pages 가지에 올리기
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./dist/web
+          publish_branch: gh-pages
+          force_orphan: true
+          user_name: github-actions[bot]
+          user_email: 41898283+github-actions[bot]@users.noreply.github.com
+          commit_message: 웹앱 배포

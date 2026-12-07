@@ -158,6 +158,7 @@ class Pane {
     this.notice.onclick = e => { const a = e.target.closest('[data-n]'); if (!a) return; if (a.dataset.n === 'ocr') ocrDialog(this); else { this.notice.hidden = true; if (this.t) this.t.noticeOff = true; } };
     this.view.addEventListener('scroll', () => this.onScroll(), { passive: true });
     this.view.addEventListener('wheel', e => { if ((e.ctrlKey || e.metaKey) && this.doc) { e.preventDefault(); this.zoomAt(e.deltaY < 0 ? 1.1 : 1 / 1.1, e); } }, { passive: false });
+    this.initPinch();
     this.view.addEventListener('pointerdown', e => this.onDown(e));
     this.view.addEventListener('pointerup', e => this.onUp(e));
     this.el.addEventListener('dragover', e => { if ([...e.dataTransfer.types].includes('Files')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; this.el.classList.add('drag'); } });
@@ -449,6 +450,31 @@ class Pane {
     this.layout(); if (pos) this.setPos(pos); this.updZoom(); this.schedule();
   }
   zoomStep(d) { const t = this.t; if (!t) return; const s = t.scale; const n = d > 0 ? ZOOMS.find(v => v > s + 0.005) : [...ZOOMS].reverse().find(v => v < s - 0.005); this.setScale(n ?? s); }
+  /* two-finger pinch on touch screens: preview with a CSS scale, then re-render at the new zoom around the fingers */
+  initPinch() {
+    const v = this.view; let G = null;
+    const two = e => [e.touches[0], e.touches[1]].map(t => [t.clientX, t.clientY]);
+    const dist = p => Math.hypot(p[0][0] - p[1][0], p[0][1] - p[1][1]) || 1;
+    v.addEventListener('touchstart', e => {
+      if (e.touches.length !== 2 || !this.t?.doc) return;
+      const p = two(e), el = this.t.pagesEl, r = el.getBoundingClientRect();
+      G = { el, d: dist(p), x: (p[0][0] + p[1][0]) / 2, y: (p[0][1] + p[1][1]) / 2, f: 1 };
+      el.style.transformOrigin = `${G.x - r.left}px ${G.y - r.top}px`;
+    }, { passive: true });
+    v.addEventListener('touchmove', e => {
+      if (!G || e.touches.length !== 2) return;
+      e.preventDefault();
+      const s = this.t.scale; G.f = clamp(dist(two(e)) / G.d, 0.2 / s, 6 / s);
+      G.el.style.transform = `scale(${G.f.toFixed(4)})`;
+    }, { passive: false });
+    const end = e => {
+      if (!G || e.touches.length >= 2) return;
+      const { el, f, x, y } = G; G = null;
+      el.style.transform = ''; el.style.transformOrigin = '';
+      if (Math.abs(f - 1) > 0.02 && this.t?.doc) this.zoomAt(f, { clientX: x, clientY: y });
+    };
+    v.addEventListener('touchend', end); v.addEventListener('touchcancel', end);
+  }
   zoomAt(f, e) {
     const r = this.view.getBoundingClientRect(), ay = e.clientY - r.top, ax = e.clientX - r.left, rx = (this.view.scrollLeft + ax) / this.view.scrollWidth;
     this.setScale(this.t.scale * f, ay);

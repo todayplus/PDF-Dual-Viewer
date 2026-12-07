@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>PDF 듀얼뷰어</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2306222e'/%3E%3Crect x='5' y='6' width='10' height='20' rx='1.5' fill='%23dff1f7'/%3E%3Crect x='17' y='6' width='10' height='20' rx='1.5' fill='%239fcadb'/%3E%3Crect x='6.5' y='11' width='7' height='3' fill='%23ff2e7e'/%3E%3Crect x='18.5' y='16' width='7' height='3' fill='%23ffe14d'/%3E%3C/svg%3E">
 <style>
@@ -235,6 +235,7 @@ kbd{font:13px/1.2 var(--f);color:var(--mute);border:1px solid var(--line);border
 .toc{padding:6px 0}
 .oi{display:block;width:100%;padding:6px 10px;border:0;background:none;font-size:13px;text-align:left;cursor:pointer}.oi:hover{background:var(--hover)}
 .view{position:relative;flex:1;overflow:auto;outline:none;overscroll-behavior:contain;background:var(--desk)}
+.view{touch-action:pan-x pan-y}  /* two-finger pinch is handled by the app (zooms the document, not the page) */
 .pages{width:max-content;min-width:100%;padding:12px 12px 0}
 .page{position:relative;margin:0 auto 12px;background:#fff;box-shadow:var(--shadow)}
 .page>canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
@@ -393,6 +394,13 @@ button.fs-add:hover,#fstrip.fdrag .fs-add{border-color:var(--pink);color:var(--i
 @media (max-width:1780px){.top .lbl{display:none}.top .tg,.top .tb{padding:0 8px}}
 
 @media (max-width:640px){.brand span{display:none}.b-rot{display:none}.side{width:140px}.th{width:120px}.tc{width:96px}.sep{display:none}}
+/* phones: the top band is one row you swipe sideways; notch / home-bar safe areas (installed app) */
+@media (max-width:720px){.top{flex-wrap:nowrap;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;-webkit-overflow-scrolling:touch}.top::-webkit-scrollbar{display:none}.top>*{flex:none}.top .grow{flex:0 0 8px}}
+.top{padding-top:max(6px,env(safe-area-inset-top));padding-left:max(10px,env(safe-area-inset-left));padding-right:max(10px,env(safe-area-inset-right))}
+body{padding-bottom:env(safe-area-inset-bottom)}
+@media (pointer:coarse){html,body{touch-action:pan-x pan-y}}
+.nofolder #b-folder,.nofolder .b-folder2{display:none!important}
+.pwa-steps{margin:4px 0 10px;padding-left:22px;line-height:1.8}.pwa-steps .kb{display:inline-block;border:1px solid var(--line);border-radius:4px;padding:0 4px;font-size:12px}
 @media (pointer:coarse){.ib{width:40px;height:40px}.top .tb,.top .tg,.seg button{height:40px}.top .ic{width:40px}.btn{height:40px}.btn.sm{height:36px}.sw{width:28px;height:28px}.pnum,.zsel,.fbtn,.sq{height:38px;font-size:16px}}
 </style>
 <main id="panes" class="panes lay-h"></main>

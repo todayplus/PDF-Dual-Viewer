@@ -401,7 +401,7 @@ function openManual() {
 function showHelp() {
   const rows = HELP_ROWS.filter(r => !r[2] || NATIVE);
 
-  dialog({ title: `사용법과 단축키 · v${window.PDV_VERSION || ''}`, wide: true, buttons: [...(NATIVE?.updateCheck ? [{ label: '업데이트 확인', value: 'upd' }] : []), ...(NATIVE?.openManual || window.PDV_MANUAL ? [{ label: '사용설명서 열기', value: 'manual' }] : []), { label: '닫기', value: true, primary: true }], html: `<table class="keys">${rows.map(([k, v]) => `<tr><td><kbd>${esc(k)}</kbd></td><td>${esc(v)}</td></tr>`).join('')}</table><p class="tip"><b>표시 저장</b> — 형광·밑줄·취소선과 메모·구성 번호는 표준 PDF 주석으로 파일 안에 들어가 아크로뱃·엣지에서도 보이고, 다시 열면 이 앱에서 계속 고칠 수 있습니다. 저장 전 작업은 이 PC에 자동 보관됩니다.</p><p class="tip"><b>대비표</b> — 표시를 누르고 구성 번호(1, 1-2…)를 넣으면 양쪽 문서의 같은 번호끼리 한 줄로 짝지어집니다. 용어 하이라이트 결과도 넣을 수 있습니다.</p>${NATIVE?.updateCheck ? `<label class="chk"><input type="checkbox" id="h-upd"${LS.get('updAuto', true) ? ' checked' : ''}> 앱을 켤 때 새 버전이 있는지 확인</label>` : ''}<p class="tip"><b>보안</b> — 파일과 글자 인식은 모두 이 PC 안에서 처리되며 어디에도 전송되지 않습니다.</p>` }).then(v => { if (NATIVE?.updateCheck) LS.set('updAuto', dialog.form['h-upd'] !== false); if (v === 'manual') openManual(); else if (v === 'upd') checkUpdate(true); });
+  dialog({ title: `사용법과 단축키 · v${window.PDV_VERSION || ''}`, wide: true, buttons: [...(NATIVE?.updateCheck ? [{ label: '업데이트 확인', value: 'upd' }] : []), ...(pwaOn() && !isStandalone() ? [{ label: '앱으로 설치', value: 'install' }] : []), ...(NATIVE?.openManual || window.PDV_MANUAL ? [{ label: '사용설명서 열기', value: 'manual' }] : []), { label: '닫기', value: true, primary: true }], html: `<table class="keys">${rows.map(([k, v]) => `<tr><td><kbd>${esc(k)}</kbd></td><td>${esc(v)}</td></tr>`).join('')}</table><p class="tip"><b>표시 저장</b> — 형광·밑줄·취소선과 메모·구성 번호는 표준 PDF 주석으로 파일 안에 들어가 아크로뱃·엣지에서도 보이고, 다시 열면 이 앱에서 계속 고칠 수 있습니다. 저장 전 작업은 이 PC에 자동 보관됩니다.</p><p class="tip"><b>대비표</b> — 표시를 누르고 구성 번호(1, 1-2…)를 넣으면 양쪽 문서의 같은 번호끼리 한 줄로 짝지어집니다. 용어 하이라이트 결과도 넣을 수 있습니다.</p>${NATIVE?.updateCheck ? `<label class="chk"><input type="checkbox" id="h-upd"${LS.get('updAuto', true) ? ' checked' : ''}> 앱을 켤 때 새 버전이 있는지 확인</label>` : ''}<p class="tip"><b>보안</b> — 파일과 글자 인식은 모두 이 기기 안에서 처리되며 어디에도 전송되지 않습니다.</p>` }).then(v => { if (NATIVE?.updateCheck) LS.set('updAuto', dialog.form['h-upd'] !== false); if (v === 'manual') openManual(); else if (v === 'upd') checkUpdate(true); else if (v === 'install') installApp(); });
 }
 
 /* ---------- init ---------- */
@@ -439,6 +439,9 @@ function init() {
   initTabPanel();
   initUpdate();
   initStripDrop();
+  // phones/tablets cannot pick a whole folder in the browser: hide the folder buttons there
+  if (!NATIVE && !window.showDirectoryPicker && isMobileUA()) document.documentElement.classList.add('nofolder');
+  initPwa();
   const cb = $('#cmpbar');
   cb.onclick = e => { const a = e.target.closest('[data-c]')?.dataset.c; if (!a || !S.cmp) return; if (a === 'prev') gotoChange(S.cmp.idx - 1); else if (a === 'next') gotoChange(S.cmp.idx + 1); else if (a === 'list') changeList(); else if (a === 'mark') changesToHighlights(); else if (a === 'again') compareDialog(); else if (a === 'end') endCompare(); };
   const tp = $('#termpanel');
@@ -502,7 +505,7 @@ function init() {
   document.addEventListener('dragover', e => e.preventDefault());
   document.addEventListener('drop', e => e.preventDefault());
 
-  window.PDV = { panes, S, SCAN, setSharp, sharpenCanvas, addPane, removePane, movePane, closeTabs, restoreClosed, showUpdateBar, checkUpdate, applyLayout, jumpTo, runCompare, tableRows, xlsx, addTerm, runOcr, ocrPage, buildIndex, endCompare, gotoChange, changesToHighlights, termsToHighlights, openPaths };
+  window.PDV = { panes, S, SCAN, setSharp, sharpenCanvas, PWA, installApp, addPane, removePane, movePane, closeTabs, restoreClosed, showUpdateBar, checkUpdate, applyLayout, jumpTo, runCompare, tableRows, xlsx, addTerm, runOcr, ocrPage, buildIndex, endCompare, gotoChange, changesToHighlights, termsToHighlights, openPaths };
   if (NATIVE) {
     S.recent = LS.get('recentNative', []).map(x => ({ name: x.name, native: x.native, path: '' }));
     const ld = LS.get('lastDirNative', null); if (ld) showLastDir({ name: baseName(ld), native: ld });

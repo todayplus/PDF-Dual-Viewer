@@ -103,4 +103,35 @@ fs.writeFileSync('dist/artifact/index.html', put(shell, `<script src="lib/pdf-li
   console.log(`dist/manual/${MANUAL_NAME}`, (Buffer.byteLength(man) / 1048576).toFixed(2) + ' MB');
 }
 
-for (const f of [localOut, 'dist/artifact/index.html']) console.log(f, (fs.statSync(f).size / 1048576).toFixed(2) + ' MB');
+// web (PWA) build for GitHub Pages: the hosted files + manifest, service worker and icons.
+// Installable on phones, tablets and PCs; works offline once opened. Only this build sets window.PDV_WEB.
+{
+  fs.rmSync('dist/web', { recursive: true, force: true });
+  fs.cpSync('dist/artifact', 'dist/web', { recursive: true });
+  fs.cpSync('src/pwa/icons', 'dist/web/icons', { recursive: true });
+  fs.copyFileSync('src/pwa/manifest.webmanifest', 'dist/web/manifest.webmanifest');
+  const head = [
+    '<link rel="manifest" href="manifest.webmanifest">',
+    '<meta name="theme-color" content="#06222e">',
+    '<meta name="mobile-web-app-capable" content="yes">',
+    '<meta name="apple-mobile-web-app-capable" content="yes">',
+    '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">',
+    '<meta name="apple-mobile-web-app-title" content="PDF 듀얼뷰어">',
+    '<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">',
+    '<script>window.PDV_WEB=true;</script>',
+  ].join('\n');
+  const idx = fs.readFileSync('dist/artifact/index.html', 'utf8');
+  if (!idx.includes('</head>')) throw new Error('no </head> in index');
+  fs.writeFileSync('dist/web/index.html', idx.replace('</head>', () => head + '\n</head>'));
+  const icons = fs.readdirSync('dist/web/icons').map(f => `icons/${f}`);
+  const core = ['./', 'manifest.webmanifest', 'lib/pdf-lib.min.js', 'lib/dmp.js', 'lib/pdfjs.js', 'lib/worker.js', 'lib/cmaps.js', ...icons];
+  const lazy = ['lib/tesseract.min.js', 'lib/ocrEngine.js', 'lib/ocrKor.js', 'lib/ocrEng.js', 'manual.html'];
+  for (const f of [...core, ...lazy]) if (f !== './' && !fs.existsSync(`dist/web/${f}`)) throw new Error('PWA cache list: missing ' + f);
+  const sw = fs.readFileSync('src/pwa/sw.js', 'utf8').replace("'__VERSION__'", JSON.stringify(VERSION)).replace('__CORE__', JSON.stringify(core)).replace('__LAZY__', JSON.stringify(lazy));
+  if (/__[A-Z]+__/.test(sw)) throw new Error('sw.js placeholder left');
+  fs.writeFileSync('dist/web/sw.js', sw);
+  fs.writeFileSync('dist/web/.nojekyll', '');
+  fs.writeFileSync('dist/web/404.html', '<!DOCTYPE html><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=./"><title>PDF 듀얼뷰어</title><a href="./">PDF 듀얼뷰어로 이동</a>');
+}
+
+for (const f of [localOut, 'dist/artifact/index.html', 'dist/web/index.html']) console.log(f, (fs.statSync(f).size / 1048576).toFixed(2) + ' MB');

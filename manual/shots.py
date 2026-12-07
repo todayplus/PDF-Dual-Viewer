@@ -224,6 +224,16 @@ async def main():
         SHOTS['sharp'] = {'w': im.width, 'h': im.height, 'cw': 824, 'marks': []}
         J({'shot': 'sharp', 'size': [im.width, im.height]})
 
+        # --- phone (iPhone-sized, web app build behaviour): one-row top band, panes stacked, install hint bar
+        c2 = await b.new_context(viewport={'width': 390, 'height': 780}, device_scale_factor=2, is_mobile=True, has_touch=True, locale='ko-KR',
+            user_agent='Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1')
+        await c2.add_init_script("window.showOpenFilePicker=undefined; delete window.showDirectoryPicker; localStorage.clear(); window.PDV_WEB=true")
+        p2 = await c2.new_page(); await p2.goto(URL); await p2.wait_for_timeout(6000)
+        await p2.screenshot(path=os.path.join(OUT, '_phone.png')); await c2.close()
+        Image.open(os.path.join(OUT, '_phone.png')).convert('RGB').save(os.path.join(OUT, 'phone.webp'), 'WEBP', quality=86, method=6); os.remove(os.path.join(OUT, '_phone.png'))
+        SHOTS['phone'] = {'w': 780, 'h': 1560, 'cw': 390, 'marks': []}
+        J({'shot': 'phone'})
+
         # --- tab close / restore panel
         await pg.evaluate("void PDV.closeTabs([PDV.panes[1].t])"); await pg.wait_for_timeout(500)
         if await pg.is_visible('#dlg'): await pg.click('#dlg .btn.pri')
