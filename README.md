@@ -49,14 +49,11 @@
 ## 깃허브로 버전 관리·배포
 
 1. `electron/package.json`의 `version`을 올리고, `manual/changelog.json` 맨 위에 그 버전의 바뀐 점을 적습니다.
-2. 커밋한 뒤 같은 이름의 태그를 붙여 올립니다.
-   ```bash
-   git commit -am "v1.7.0: 바뀐 점"
-   git tag v1.7.0
-   git push && git push --tags
-   ```
-3. GitHub Actions(`.github/workflows/release.yml`)가 윈도우에서 앱·설치 파일·사용설명서를 만들어 **Releases**에 올립니다. 태그와 package.json 버전이 다르면 멈춥니다.
-4. 배포하지 않고 시험만 하려면 Actions 탭에서 이 작업을 **Run workflow**로 실행합니다. 결과 파일은 그 실행의 Artifacts에 남습니다.
+2. 기록 제목을 `v1.7.0: 바뀐 점`처럼 버전으로 시작해 커밋하고 main에 올립니다.
+3. GitHub Actions(`.github/workflows/release.yml`)가
+   - 제목이 `vX.Y.Z:`로 시작하는 기록에 같은 이름의 태그를 붙이고,
+   - 그 버전의 릴리스가 아직 없으면 윈도우에서 앱·설치 파일·사용설명서를 만들어 **Releases**에 올립니다.
+4. 태그(`v1.7.0`)를 직접 올려도 되고, Actions 탭의 **Run workflow**로 시험 빌드를 할 수도 있습니다(릴리스가 이미 있으면 결과는 Artifacts에만 남음).
 
 ## 빌드
 

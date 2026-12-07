@@ -1,8 +1,13 @@
-# 버전 태그(v1.2.3)를 올리면 윈도우에서 설치 파일과 사용설명서를 만들어 릴리스에 붙입니다.
-name: 윈도우 설치 파일 빌드·배포
+# 버전 관리와 배포 자동화
+# - main에 올라온 기록 중 제목이 "v1.2.3: ..." 로 시작하는 것에 같은 이름의 태그를 붙입니다.
+# - electron/package.json 의 버전에 해당하는 릴리스가 아직 없으면, 윈도우에서 설치 파일과 사용설명서를 만들어
+#   그 버전의 릴리스(Releases)를 만듭니다. 이미 있으면 빌드하지 않습니다.
+# - 태그(v*)를 직접 올리거나 Actions 탭에서 Run workflow 로 실행해도 됩니다(릴리스가 이미 있으면 시험 빌드만).
+name: 버전 태그·윈도우 설치 파일 배포
 
 on:
   push:
+    branches: [main]
     tags: ['v*']
   workflow_dispatch:
 
@@ -10,8 +15,56 @@ permissions:
   contents: write
 
 jobs:
+  tags:
+    name: 버전 태그 붙이기
+    if: github.ref_type == 'branch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: 제목이 vX.Y.Z 로 시작하는 기록에 태그
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git log --format='%H %s' | while read -r sha subj; do
+            v=$(printf '%s' "$subj" | grep -oE '^v[0-9]+\.[0-9]+\.[0-9]+' || true)
+            [ -n "$v" ] || continue
+            git rev-parse -q --verify "refs/tags/$v" >/dev/null && continue
+            git tag -a "$v" "$sha" -m "PDF 듀얼뷰어 $v"
+            git push origin "refs/tags/$v" && echo "태그 $v → ${sha:0:7}" || echo "::warning::태그 $v 를 올리지 못했습니다"
+          done
+
+  check:
+    name: 배포할 버전 확인
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      release: ${{ steps.v.outputs.release }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=$(node -p "require('./electron/package.json').version")
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_REF_TYPE" = "tag" ] && [ "$GITHUB_REF_NAME" != "v$V" ]; then
+            echo "::error::태그 $GITHUB_REF_NAME 와 electron/package.json 버전 v$V 가 다릅니다"; exit 1
+          fi
+          if gh release view "v$V" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "release=false" >> "$GITHUB_OUTPUT"; echo "v$V 릴리스가 이미 있습니다"
+          else
+            echo "release=true" >> "$GITHUB_OUTPUT"; echo "v$V 릴리스를 새로 만듭니다"
+          fi
+
   build:
+    name: 윈도우 설치 파일 만들기
+    needs: check
+    if: needs.check.outputs.release == 'true' || github.event_name == 'workflow_dispatch'
     runs-on: windows-latest
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
     steps:
       - uses: actions/checkout@v4
 
@@ -22,15 +75,6 @@ jobs:
           cache-dependency-path: |
             package-lock.json
             electron/package-lock.json
-
-      - name: 버전 확인 (태그 = electron/package.json)
-        shell: bash
-        run: |
-          V=$(node -p "require('./electron/package.json').version")
-          echo "VERSION=$V" >> "$GITHUB_ENV"
-          if [[ "$GITHUB_REF_TYPE" == "tag" && "$GITHUB_REF_NAME" != "v$V" ]]; then
-            echo "::error::태그 $GITHUB_REF_NAME 와 electron/package.json 버전 v$V 가 다릅니다"; exit 1
-          fi
 
       - name: 앱과 사용설명서 만들기
         run: |
@@ -60,17 +104,20 @@ jobs:
           node -e "const l=require('./manual/changelog.json')[0]; require('fs').writeFileSync('notes.md', l.items.map(i=>'- '+i).join('\n') + '\n\n**설치** — zip을 풀고 exe를 실행합니다(기존 버전 위에 덮어 설치).\n**사용설명서** — 아래 HTML 파일, 또는 앱의 도움말 → 사용설명서 열기.\n')"
 
       - name: 릴리스에 올리기
-        if: github.ref_type == 'tag'
+        if: needs.check.outputs.release == 'true'
         uses: softprops/action-gh-release@v2
         with:
-          name: PDF 듀얼뷰어 ${{ github.ref_name }}
+          tag_name: v${{ env.VERSION }}
+          target_commitish: ${{ github.sha }}
+          name: PDF 듀얼뷰어 v${{ env.VERSION }}
           body_path: notes.md
+          make_latest: true
           files: |
             PDF-Dual-Viewer-Setup-${{ env.VERSION }}.zip
             PDF-Dual-Viewer-Manual-v${{ env.VERSION }}.html
 
-      - name: 시험 빌드 결과 보관 (태그 없이 수동 실행했을 때)
-        if: github.ref_type != 'tag'
+      - name: 시험 빌드 결과 보관 (릴리스가 이미 있을 때)
+        if: needs.check.outputs.release != 'true'
         uses: actions/upload-artifact@v4
         with:
           name: PDF-Dual-Viewer-${{ env.VERSION }}
