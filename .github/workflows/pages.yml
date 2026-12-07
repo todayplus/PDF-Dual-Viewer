@@ -20,9 +20,9 @@ jobs:
     name: 웹 버전 만들어 올리기
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -41,5 +41,5 @@ jobs:
           publish_branch: gh-pages
           force_orphan: true
           user_name: github-actions[bot]
-          user_email: 41898283+github-actions[bot]@users.noreply.github.com
+          user_email: 41898282+github-actions[bot]@users.noreply.github.com
           commit_message: 웹앱 배포
