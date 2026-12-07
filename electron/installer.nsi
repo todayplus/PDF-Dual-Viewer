@@ -56,7 +56,7 @@ VIAddVersionKey /LANG=${LANG_KOREAN} "ProductVersion" "${VERSION}"
   Pop $0
   Pop $1
   StrCmp $0 "0" 0 +5
-    MessageBox MB_OKCANCEL|MB_ICONEXCLAMATION /SD IDOK "${APPNAME}가 실행 중입니다.$\r$\n확인을 누르면 앱을 닫고 계속합니다. (저장하지 않은 표시는 앱이 보관해 두었다가 다시 열 때 복원합니다)" IDOK +2
+    MessageBox MB_OKCANCEL|MB_ICONEXCLAMATION "${APPNAME}가 실행 중입니다.$\r$\n확인을 누르면 앱을 닫고 계속합니다. (저장하지 않은 표시는 앱이 보관해 두었다가 다시 열 때 복원합니다)" /SD IDOK IDOK +2
     Abort
     nsExec::Exec 'taskkill /IM ${EXE} /F'
     Sleep 1000
