@@ -11,5 +11,9 @@ contextBridge.exposeInMainWorld('pdvNative', {
   scanFolder: dir => ipcRenderer.invoke('scan-folder', dir),
   print: () => ipcRenderer.invoke('print'),
   openManual: () => ipcRenderer.invoke('open-manual'),
+  updateCheck: () => ipcRenderer.invoke('update-check'),
+  updateInstall: () => ipcRenderer.invoke('update-install'),
+  updatePage: () => ipcRenderer.invoke('update-page'),
+  onUpdateProgress: cb => ipcRenderer.on('update-progress', (e, p) => cb(p)),
   pathOf: file => { try { return webUtils.getPathForFile(file); } catch { return ''; } },
 });

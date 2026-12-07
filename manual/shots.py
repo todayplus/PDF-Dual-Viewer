@@ -95,6 +95,12 @@ async def main():
             (4, {'x': view1['x'] + view1['w'] / 2, 'y': view1['y'] + 140, 'w': 1, 'h': 1}, 'c'),
             (5, {'x': pane2['x'] + pane2['w'] / 2, 'y': pane2['y'] + 260, 'w': 1, 'h': 1}, 'c'), (6, {**strip, 'y': strip['y'] + 60, 'h': 40}, 'c')], maxw=2000)
 
+        # --- update notice (the bar the Windows app shows when a new version is out)
+        await pg.evaluate("PDV.showUpdateBar({latest:'1.7.1', current:'1.7.0', notes:'- 예시'})"); await pg.wait_for_timeout(200)
+        ub = await R('#updbar')
+        await shot('update', {'x': 0, 'y': 0, 'w': W, 'h': ub['y'] + ub['h'] + 90})
+        await pg.evaluate("document.querySelector('#updbar').hidden = true"); await pg.wait_for_timeout(200)
+
         # --- the strip of other panes
         await shot('strip', {'x': strip['x'] - 300, 'y': strip['y'], 'w': strip['w'] + 300, 'h': 560})
 

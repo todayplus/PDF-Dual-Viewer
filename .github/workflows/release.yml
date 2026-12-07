@@ -99,9 +99,13 @@ jobs:
       - name: 배포 파일 정리
         shell: pwsh
         run: |
-          Compress-Archive -Path "electron/release/PDF-Dual-Viewer-Setup-$env:VERSION.exe" -DestinationPath "PDF-Dual-Viewer-Setup-$env:VERSION.zip"
+          $exe = "PDF-Dual-Viewer-Setup-$env:VERSION.exe"
+          Copy-Item "electron/release/$exe" $exe
+          $h = (Get-FileHash -Algorithm SHA256 $exe).Hash.ToLower()
+          Set-Content -Encoding ascii "$exe.sha256" "$h  $exe"
+          Compress-Archive -Path $exe -DestinationPath "PDF-Dual-Viewer-Setup-$env:VERSION.zip"
           Copy-Item "dist/manual/PDF 듀얼뷰어 사용설명서 v$env:VERSION.html" "PDF-Dual-Viewer-Manual-v$env:VERSION.html"
-          node -e "const l=require('./manual/changelog.json')[0]; require('fs').writeFileSync('notes.md', l.items.map(i=>'- '+i).join('\n') + '\n\n**설치** — zip을 풀고 exe를 실행합니다(기존 버전 위에 덮어 설치).\n**사용설명서** — 아래 HTML 파일, 또는 앱의 도움말 → 사용설명서 열기.\n')"
+          node -e "const l=require('./manual/changelog.json')[0]; require('fs').writeFileSync('notes.md', l.items.map(i=>'- '+i).join('\n') + '\n\n**설치** — v1.7.0 이상이 설치되어 있으면 앱이 켜질 때 업데이트를 알려 줍니다(지금 업데이트 한 번). 처음 설치는 zip을 풀고 exe를 실행합니다(기존 버전 위에 덮어 설치). exe와 .sha256은 앱의 자동 업데이트가 쓰는 파일입니다.\n**사용설명서** — 아래 HTML 파일, 또는 앱의 도움말 → 사용설명서 열기.\n')"
 
       - name: 릴리스에 올리기
         if: needs.check.outputs.release == 'true'
@@ -114,6 +118,8 @@ jobs:
           make_latest: true
           files: |
             PDF-Dual-Viewer-Setup-${{ env.VERSION }}.zip
+            PDF-Dual-Viewer-Setup-${{ env.VERSION }}.exe
+            PDF-Dual-Viewer-Setup-${{ env.VERSION }}.exe.sha256
             PDF-Dual-Viewer-Manual-v${{ env.VERSION }}.html
 
       - name: 시험 빌드 결과 보관 (릴리스가 이미 있을 때)

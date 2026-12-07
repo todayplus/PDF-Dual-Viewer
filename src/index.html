@@ -119,6 +119,7 @@ kbd{font:13px/1.2 var(--f);color:var(--mute);border:1px solid var(--line);border
   <button class="tg ic" id="b-help" title="사용법과 단축키" aria-label="사용법과 단축키"><svg class="i"><use href="#i-help"/></svg></button>
 </header>
 
+<div id="updbar" hidden role="status"></div>
 <div id="cmpbar" hidden><span class="cb-t"></span><span class="grow"></span><button class="ib" data-c="prev" title="이전 바뀐 곳 (P)"><svg class="i"><use href="#i-up"/></svg></button><span class="cb-c"></span><button class="ib" data-c="next" title="다음 바뀐 곳 (N)"><svg class="i"><use href="#i-down"/></svg></button><button class="btn sm" data-c="list">목록</button><button class="btn sm" data-c="mark">표시로 남기기</button><button class="btn sm" data-c="again">다시 비교</button><button class="ib" data-c="end" title="비교 끝내기"><svg class="i"><use href="#i-x"/></svg></button></div>
 <aside id="tabpanel" hidden aria-label="탭 닫기·복원">
   <div class="tp-h"><b>탭 닫기 · 복원</b><span class="grow"></span><button class="ib sm" data-xa="close" title="닫기 (Esc)" aria-label="닫기"><svg class="i"><use href="#i-x"/></svg></button></div>
@@ -304,6 +305,9 @@ html.dragging,html.dragging *{cursor:grabbing!important;user-select:none!importa
 .hi>i.k-hl{background:var(--c)}.hi>i.k-ul{border-bottom:3px solid var(--c);border-radius:0}.hi>i.k-so{background:linear-gradient(transparent 40%,var(--c) 40%,var(--c) 62%,transparent 62%);border-radius:0}
 .lb{display:inline-block;margin:0 4px 2px 0;padding:0 5px;border-radius:5px;background:var(--pri);color:var(--priInk);font-size:13px;font-weight:600}
 .lcancel{margin-top:4px}
+#updbar{display:flex;align-items:center;gap:8px;padding:6px 12px;background:#e3f6ec;border-bottom:1px solid #bfe6d1;color:var(--ink);flex-wrap:wrap}
+#updbar[hidden]{display:none}#updbar .i{color:#1f9d61}.ub-t b{color:#1f9d61}.ub-c{color:var(--mute);margin-left:6px;font-size:13px}
+.ub-notes{margin:4px 0 10px;padding-left:20px}.ub-notes li{margin:2px 0}.warn-t{padding:8px 10px;border-radius:8px;background:#fff6e5;border:1px solid #f3d9a4}
 #cmpbar{display:flex;align-items:center;gap:6px;padding:5px 10px;background:color-mix(in srgb,var(--pink) 12%,var(--chrome));border-bottom:1px solid var(--line);flex-wrap:wrap}
 .cb-t{display:flex;align-items:center;gap:6px;min-width:0;font-size:13px}.cb-n{max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}.cb-s{padding:0 6px;border-radius:5px;background:var(--chrome);border:1px solid var(--line)}
 .cb-p{display:inline-grid;place-items:center;min-width:20px;height:20px;border-radius:5px;background:var(--pink);color:#fff;font-size:13px;font-weight:700}

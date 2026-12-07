@@ -1,7 +1,7 @@
 {
   "name": "pdf-dual-viewer",
   "productName": "PDF 듀얼뷰어",
-  "version": "1.6.1",
+  "version": "1.7.0",
   "description": "두 PDF를 나란히 보며 형광펜·비교·대비표를 만드는 PC용 뷰어",
   "main": "main.js",
   "author": "jkwoo",
@@ -25,6 +25,7 @@
     "copyright": "jkwoo",
     "files": [
       "main.js",
+      "updater.js",
       "preload.js",
       "app/**",
       "build/icon.png"

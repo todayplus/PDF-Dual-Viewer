@@ -2,6 +2,7 @@
 const { app, BrowserWindow, ipcMain, dialog, shell, Menu } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const updater = require('./updater');
 
 const isPdf = p => /\.pdf$/i.test(p);
 const pdfArgs = (argv, cwd = process.cwd()) => argv.slice(1)
@@ -29,6 +30,11 @@ if (!app.requestSingleInstanceLock()) {
   app.on('window-all-closed', () => app.quit());
 }
 
+function saveState() {
+  try { if (win && !win.isDestroyed()) { const b = win.getNormalBounds(); fs.writeFileSync(stateFile(), JSON.stringify({ ...b, max: win.isMaximized() })); } } catch { }
+}
+updater.register({ beforeQuit: saveState });
+
 function createWindow() {
   let st = {};
   try { st = JSON.parse(fs.readFileSync(stateFile(), 'utf8')); } catch { }
@@ -55,9 +61,7 @@ function createWindow() {
   win.webContents.on('before-input-event', (e, input) => {
     if (input.type === 'keyDown' && input.key === 'F12' && input.shift && input.control) win.webContents.toggleDevTools();
   });
-  win.on('close', () => {
-    try { const b = win.getNormalBounds(); fs.writeFileSync(stateFile(), JSON.stringify({ ...b, max: win.isMaximized() })); } catch { }
-  });
+  win.on('close', saveState);
   win.on('closed', () => { win = null; });
 }
 
