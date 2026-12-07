@@ -77,6 +77,11 @@ ipcMain.handle('read', async (e, p) => {
   lastDir = path.dirname(p);
   return fs.promises.readFile(p);
 });
+// print the page as it is laid out for print media; the system print window lists local and network printers
+ipcMain.handle('print', e => new Promise(res => {
+  try { e.sender.print({ silent: false, printBackground: true, margins: { marginType: 'none' } }, (ok, why) => res({ ok, why: why || '' })); }
+  catch (err) { res({ ok: false, why: String(err?.message || err) }); }
+}));
 ipcMain.handle('write', async (e, p, data) => {
   if (!/\.(pdf|md|xlsx|csv|txt)$/i.test(p)) throw new Error('이 형식은 저장할 수 없습니다');
   const tmp = p + '.pdv-tmp';

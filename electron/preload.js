@@ -9,5 +9,6 @@ contextBridge.exposeInMainWorld('pdvNative', {
   saveDialog: (name, filters) => ipcRenderer.invoke('save-dialog', name, filters),
   pickFolder: () => ipcRenderer.invoke('pick-folder'),
   scanFolder: dir => ipcRenderer.invoke('scan-folder', dir),
+  print: () => ipcRenderer.invoke('print'),
   pathOf: file => { try { return webUtils.getPathForFile(file); } catch { return ''; } },
 });

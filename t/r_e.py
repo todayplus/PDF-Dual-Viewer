@@ -13,7 +13,7 @@ async def main():
             errs = []; pg.on('pageerror', lambda e: errs.append('PE ' + str(e)))
             await pg.wait_for_timeout(2500)
             names = lambda: pg.evaluate("PDV.panes.map(p=>p.t&&p.t.doc?p.t.name:'-')")
-            J({'native': await pg.evaluate('!!window.pdvNative'), 'moveBefore': await pg.evaluate('!!Element.prototype.moveBefore'), 'start': await names()})
+            J({'printFn': await pg.evaluate("typeof window.pdvNative.print"), 'native': await pg.evaluate('!!window.pdvNative'), 'moveBefore': await pg.evaluate('!!Element.prototype.moveBefore'), 'start': await names()})
             g = await pg.evaluate("(()=>{const r=PDV.panes[1].el.querySelector('.pno').getBoundingClientRect();return [r.left+5,r.top+5]})()")
             r0 = await pg.evaluate("(()=>{const r=PDV.panes[0].el.getBoundingClientRect();return [r.left+60,(r.top+r.bottom)/2]})()")
             await pg.mouse.move(*g); await pg.mouse.down(); await pg.mouse.move(g[0] - 20, g[1] + 5, steps=3); await pg.mouse.move(*r0, steps=10); await pg.mouse.up(); await pg.wait_for_timeout(800)

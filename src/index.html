@@ -37,6 +37,7 @@ kbd{font:13px/1.2 var(--f);color:var(--mute);border:1px solid var(--line);border
 <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
 <symbol id="i-rotate" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/></symbol>
 <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></symbol>
+<symbol id="i-print" viewBox="0 0 24 24"><path d="M7 9V4h10v5"/><rect x="3.5" y="9" width="17" height="8" rx="1.5"/><path d="M7 14h10v6H7z"/><path d="M17 12h.5"/></symbol>
 <symbol id="i-save" viewBox="0 0 24 24"><path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h7V4M8 20v-6h8v6"/></symbol>
 <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18.5" cy="12" r="1.2"/></symbol>
 <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></symbol>
@@ -176,7 +177,7 @@ kbd{font:13px/1.2 var(--f);color:var(--mute);border:1px solid var(--line);border
 .btn.ghost{border-color:transparent;background:transparent;text-decoration:underline;text-underline-offset:3px}
 .fsel{position:relative;flex:0 1 280px;min-width:0}
 .pbar>.more,.pbar>.grp,.pbar>.dirty{flex:none}
-@container (max-width:700px){.b-rot,.b-zin,.b-zout{display:none!important}}
+@container (max-width:700px){.b-rot,.b-zin,.b-zout,.b-print{display:none!important}}
 @container (max-width:540px){.b-prev,.b-next,.ptot{display:none!important}.zsel{max-width:78px}}
 @container (max-width:400px){.zoom{display:none!important}}
 .fbtn{width:100%;height:32px;display:flex;align-items:center;gap:6px;padding:0 8px 0 10px;border:1px solid var(--line);border-radius:7px;background:var(--side);cursor:pointer;text-align:left}
@@ -350,6 +351,27 @@ html.dragging,html.dragging *{cursor:grabbing!important;user-select:none!importa
 .ctab{width:100%;border-collapse:collapse;font-size:13px}.ctab th,.ctab td{padding:6px 8px;border-bottom:1px solid var(--line);border-right:1px solid var(--line);vertical-align:top;text-align:left;overflow-wrap:anywhere}
 .ctab th{position:sticky;top:0;background:var(--side);z-index:1}.ctab td:first-child{white-space:nowrap;font-weight:600}
 .clist tbody tr{cursor:pointer}.clist tbody tr:hover,.clist tr.cur{background:var(--hover)}.clist .del{color:#c0003a;text-decoration:line-through}.clist .ins{color:#007a40}
+.pr-note{margin:0 0 10px;padding:8px 10px;border-radius:8px;background:var(--side);font-size:13px;color:var(--ink)}
+.pr-sec{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin:10px 0}.pr-sec>b{flex-basis:100%;font-size:13px}
+.pr-sec .mlist{flex-basis:100%;margin:2px 0;max-height:28vh}
+.pr-range #pr-rng{width:150px;padding:5px 8px;border:1px solid var(--line);border-radius:7px;background:var(--chrome);color:var(--ink);font:inherit}
+.pr-hint{flex-basis:100%;font-size:12px;color:var(--mute)}
+.pr-sec select{padding:5px 8px;border:1px solid var(--line);border-radius:7px;background:var(--chrome);color:var(--ink);font:inherit}
+#printroot{display:none}
+@media print{
+  @page{size:auto;margin:0}
+  html,body{height:auto!important;overflow:visible!important;background:#fff!important}
+  body.printing>*:not(#printroot){display:none!important}
+  body.printing #printroot{display:block!important}
+  .pp{width:100vw;height:100vh;box-sizing:border-box;padding:3mm;display:flex;align-items:center;justify-content:center;overflow:hidden;break-after:page;page-break-after:always}
+  .pp img{display:block;max-width:100%;max-height:100%;width:auto;height:auto}
+  .pp-list{padding:12mm 12mm;color:#000;font:10pt/1.5 "Malgun Gothic","Apple SD Gothic Neo",sans-serif}
+  .pp-list h1{font-size:15pt;margin:0 0 2mm}.pp-list p{margin:0 0 4mm;color:#444}
+  .pp-list table{width:100%;border-collapse:collapse;table-layout:fixed}
+  .pp-list th,.pp-list td{border:0.6pt solid #999;padding:1.5mm 2mm;vertical-align:top;word-break:break-all;text-align:left}
+  .pp-list th{background:#eee}.pp-list thead{display:table-header-group}.pp-list tr{break-inside:avoid}
+  .pp-list th:nth-child(1){width:18%}.pp-list th:nth-child(2){width:6%}.pp-list th:nth-child(3){width:8%}.pp-list th:nth-child(4){width:12%}.pp-list th:nth-child(6){width:20%}
+}
 .mlist{display:flex;flex-direction:column;gap:4px;max-height:44vh;overflow:auto;margin:8px 0}
 .mrow{display:flex;align-items:center;gap:6px;padding:4px 6px;border:1px solid var(--line);border-radius:7px}.mrow .chk{flex:1;min-width:0;color:var(--ink);font-size:14px}.mrow .chk span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ms{font-size:13px;color:var(--mute);white-space:nowrap}.mfoot{display:flex;align-items:center;gap:12px}
@@ -387,6 +409,7 @@ html.dragging,html.dragging *{cursor:grabbing!important;user-select:none!importa
 <div id="selpop" class="pop" hidden></div>
 <div id="hlpop" class="pop" hidden></div>
 <dialog id="dlg"></dialog>
+<div id="printroot" aria-hidden="true"></div>
 <div id="toast" role="status" aria-live="polite"></div>
 <input type="file" id="fileIn" accept="application/pdf,.pdf" multiple hidden>
 <input type="file" id="dirIn" webkitdirectory multiple hidden>

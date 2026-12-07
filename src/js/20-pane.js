@@ -28,6 +28,7 @@ const PANE_HTML = `
   <button class="ib b-rot" title="90° 회전">${icon('rotate')}</button>
   <button class="ib b-find" title="문서 검색 (Ctrl F)">${icon('search')}</button>
   <button class="ib b-save" title="표시를 PDF에 저장 (Ctrl S)">${icon('save')}</button>
+  <button class="ib b-print" title="인쇄 (Ctrl P) — 연결된 프린터·네트워크 프린터">${icon('print')}</button>
   <div class="more">
     <button class="ib b-more" title="더보기">${icon('more')}</button>
     <div class="mmenu" hidden>
@@ -41,6 +42,7 @@ const PANE_HTML = `
       <button data-m="merge">PDF 합치기…</button>
       <hr>
       <button data-m="copy">표시 내용 복사</button>
+      <button data-m="print">인쇄… (Ctrl P)</button>
       <button data-m="export">표시 요약 저장 (.md)</button>
       <button data-m="clear">표시 모두 지우기</button>
       <hr>
@@ -138,6 +140,7 @@ class Pane {
     q('.b-rot').onclick = () => this.rotate();
     q('.b-find').onclick = () => this.sbar.hidden ? this.openSearch() : this.closeSearch();
     this.saveBtn.onclick = () => this.save();
+    q('.b-print').onclick = () => printDialog(this);
     q('.b-more').onclick = () => { const h = this.mmenu.hidden; closeMenus(); this.mmenu.hidden = !h; };
     this.mmenu.onclick = e => { const b = e.target.closest('[data-m]'); if (!b) return; this.mmenu.hidden = true; this.menuAct(b.dataset.m); };
     this.sq.addEventListener('input', () => { clearTimeout(this._sqT); this._sqT = setTimeout(() => this.runSearch(this.sq.value), 260); });
@@ -683,6 +686,7 @@ class Pane {
     else if (m === 'extract') extractDialog(this);
     else if (m === 'table') tableDialog(this.i);
     else if (m === 'copy') { if (!t.hls.length) return toast('표시가 없습니다'); await this.fillTexts(); copyText(this.markdown()); }
+    else if (m === 'print') printDialog(this);
     else if (m === 'export') { if (!t.hls.length) return toast('표시가 없습니다'); await this.fillTexts(); saveFile(stem(t.name) + '_표시.md', new TextEncoder().encode(this.markdown()), 'text/markdown', 'Markdown'); }
     else if (m === 'clear') { if (!t.hls.length) return; const v = await dialog({ title: '표시를 모두 지울까요?', html: `<p>${t.hls.length}개를 지웁니다. 실행 취소(Ctrl Z)로 되돌릴 수 있습니다.</p>`, buttons: [{ label: '취소', value: null }, { label: '모두 지우기', value: true, primary: true, danger: true }] }); if (v) this.clearAll(); }
     else if (m === 'close') this.closeTab(t);

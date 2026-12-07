@@ -1,0 +1,55 @@
+import asyncio, json, subprocess
+from playwright.async_api import async_playwright
+URL = 'file:///home/claude/pdfapp/dist/local/PDF%20%EB%93%80%EC%96%BC%EB%B7%B0%EC%96%B4.html'
+def J(x): print(json.dumps(x, ensure_ascii=False), flush=True)
+async def main():
+    async with async_playwright() as p:
+        b = await p.chromium.launch(executable_path='/usr/bin/google-chrome')
+        ctx = await b.new_context(viewport={'width': 1600, 'height': 950})
+        await ctx.add_init_script("window.showOpenFilePicker=undefined; localStorage.clear(); window.print=()=>{window.__printed=(window.__printed||0)+1}")
+        pg = await ctx.new_page(); errs = []
+        pg.on('pageerror', lambda e: errs.append('PE ' + str(e)))
+        pg.on('console', lambda m: m.type == 'error' and errs.append(m.text[:200]))
+        await pg.goto(URL); await pg.wait_for_timeout(2500)
+        await pg.click('[data-lay=h]')
+        await pg.click('section.pane >> nth=0 >> .b-more'); await pg.click('section.pane >> nth=0 >> [data-m=newtab]')
+        await pg.set_input_files('#fileIn', ['/tmp/mixed.pdf']); await pg.wait_for_timeout(2500)
+        await pg.evaluate("""(()=>{const P=PDV.panes[0]; P.addHls([{page:0,rects:[[55,752,420,778]],rgb:[255,224,77],text:'Portrait page 1 claim 1',label:'구성1',note:'청구항 1 대응'},{page:1,rects:[[35,540,450,575]],rgb:[120,190,255],k:'ul',text:'LANDSCAPE'}])})()""")
+        J({'tabs': await pg.evaluate("PDV.panes.map(P=>P.tabs.map(t=>t.name))"), 'printBtn': await pg.is_visible('section.pane:nth-of-type(1) .b-print')})
+        # Ctrl+P opens the dialog
+        await pg.click('section.pane:nth-of-type(1) .view'); await pg.keyboard.press('Control+p'); await pg.wait_for_timeout(300)
+        J({'dialog': (await pg.inner_text('#dlg'))[:400]})
+        await pg.screenshot(path='t/p1a.png')
+        await pg.check('#pr-list')
+        await pg.click('#dlg .btn.pri'); await pg.wait_for_timeout(4000)
+        st = await pg.evaluate("({printed:window.__printed, pages:document.querySelectorAll('#printroot .pp').length, list:!!document.querySelector('#printroot .pp-list'), printing:document.body.classList.contains('printing'), listRows:document.querySelectorAll('#printroot .pp-list tbody tr').length, imgs:[...document.querySelectorAll('#printroot img')].map(i=>[i.naturalWidth,i.naturalHeight])})")
+        J({'run1': st, 'errsNow': list(errs)})
+        await pg.emulate_media(media='print')
+        await pg.pdf(path='/tmp/print1.pdf', format='A4', print_background=True, prefer_css_page_size=True)
+        await pg.emulate_media(media='screen')
+        await pg.evaluate("dispatchEvent(new Event('afterprint'))"); await pg.wait_for_timeout(500)
+        J({'errsAfterPdf': list(errs)}); J({'cleanedUp': await pg.evaluate("[document.body.classList.contains('printing'), document.querySelectorAll('#printroot *').length]")})
+        # range + another doc (the sample in pane 2), no marks
+        await pg.click('section.pane:nth-of-type(1) .b-print'); await pg.wait_for_timeout(300)
+        await pg.check('#pr-d1'); await pg.fill('#pr-rng', '1'); await pg.uncheck('#pr-hl')
+        J({'rangeRadioAuto': await pg.is_checked('input[name=pr-r][value=sel]')})
+        await pg.click('#dlg .btn.pri'); await pg.wait_for_timeout(2500)
+        J({'errsBeforeRun2Out': list(errs)}); J({'run2': await pg.evaluate("({printed:window.__printed, pages:document.querySelectorAll('#printroot .pp').length})")})
+        await pg.evaluate("dispatchEvent(new Event('afterprint'))"); await pg.wait_for_timeout(400)
+        # cancel during preparation of the 300-page file
+        await pg.click('section.pane:nth-of-type(2) .b-more'); await pg.click('section.pane:nth-of-type(2) [data-m=newtab]')
+        await pg.set_input_files('#fileIn', ['/home/claude/pdfapp/t/big.pdf']); await pg.wait_for_timeout(3000)
+        await pg.click('section.pane:nth-of-type(2) .b-print'); await pg.wait_for_timeout(300)
+        await pg.select_option('#pr-q', '150')
+        await pg.click('#dlg .btn.pri'); await pg.wait_for_timeout(300)
+        J({'bigConfirm': (await pg.inner_text('#dlg'))[:120]})
+        await pg.click('#dlg .btn.pri'); await pg.wait_for_timeout(1500)
+        prog = await pg.evaluate("[...document.querySelectorAll('.loading')].filter(e=>!e.hidden).map(e=>e.innerText.replace(/\\s+/g,' '))")
+        await pg.click('section.pane:nth-of-type(2) .lcancel'); await pg.wait_for_timeout(1200)
+        J({'progress': prog, 'afterCancel': await pg.evaluate("({printed:window.__printed, root:document.querySelectorAll('#printroot *').length, printing:document.body.classList.contains('printing')})")})
+        J({'errors': errs})
+        await b.close()
+    out = subprocess.run(['pdfinfo', '/tmp/print1.pdf'], capture_output=True, text=True).stdout
+    J({'pdfPages': [l for l in out.splitlines() if l.startswith(('Pages', 'Page size'))]})
+    subprocess.run(['pdftoppm', '-r', '40', '-png', '/tmp/print1.pdf', '/tmp/print1'])
+asyncio.run(main())
