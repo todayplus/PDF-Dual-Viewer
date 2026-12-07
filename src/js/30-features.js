@@ -109,24 +109,26 @@ async function openPaths(paths) {
   const P = panes.find(q => !q.doc && !q.t?.loading) || panes[S.active];
   openList(P, es);
 }
-async function onDrop(P, e) {
+async function onDrop(P, e) { const es = await dropEntries(e, P); if (es) openList(P, es); }
+/* PDFs dropped from the file manager → entries; a dropped folder is loaded into the file lists instead (returns null) */
+async function dropEntries(e, P = panes[S.active]) {
   if (NATIVE) {
     const paths = [...e.dataTransfer.files].map(f => NATIVE.pathOf(f)).filter(Boolean);
-    for (const p of paths) if (!/\.pdf$/i.test(p) && await loadNativeDir(p)) { P.openMenu(); return; }
+    for (const p of paths) if (!/\.pdf$/i.test(p) && await loadNativeDir(p)) { P.openMenu(); return null; }
     const es = paths.filter(p => /\.pdf$/i.test(p)).map(p => ({ name: baseName(p), native: p, path: '' }));
-    if (!es.length) { toast('PDF 파일만 열 수 있습니다'); return; }
-    return openList(P, es);
+    if (!es.length) { toast('PDF 파일만 열 수 있습니다'); return null; }
+    return es;
   }
   const items = [...(e.dataTransfer.items || [])].filter(it => it.kind === 'file');
   const hp = items.map(it => (it.getAsFileSystemHandle ? it.getAsFileSystemHandle() : Promise.resolve(null)).catch(() => null));
   const files = items.map(it => it.getAsFile());
   const hs = await Promise.all(hp);
   const dir = hs.find(h => h?.kind === 'directory');
-  if (dir) { await loadDirHandle(dir); IDB.set('lastDir', dir); P.openMenu(); return; }
+  if (dir) { await loadDirHandle(dir); IDB.set('lastDir', dir); P.openMenu(); return null; }
   const es = [];
   files.forEach((f, k) => { if (f && (/\.pdf$/i.test(f.name) || f.type === 'application/pdf')) es.push({ name: f.name, file: f, handle: hs[k]?.kind === 'file' ? hs[k] : null }); });
-  if (!es.length) { toast('PDF 파일만 열 수 있습니다'); return; }
-  openList(P, es);
+  if (!es.length) { toast('PDF 파일만 열 수 있습니다'); return null; }
+  return es;
 }
 function addRecent(e) {
   if (!e || e.sample || e.isNew) return;

@@ -63,7 +63,7 @@ function applyLayout() {
   }
   const tr = sz.map(v => `minmax(0,${v.toFixed(3)}fr)`).join(' 6px ');
   panes.forEach(P => { P.el.style.gridColumn = ''; P.el.classList.remove('fhide'); });
-  const fs = $('#fstrip'); fs.hidden = lay !== 'f' || N < 3;
+  const fs = $('#fstrip'); fs.hidden = lay !== 'f' || N < 2;
   if (lay === 'h') { m.style.gridTemplateColumns = tr; m.style.gridTemplateRows = 'minmax(0,1fr)'; }
   else if (lay === 'v') { m.style.gridTemplateRows = tr; m.style.gridTemplateColumns = 'minmax(0,1fr)'; }
   else if (lay === 'g') {
@@ -90,7 +90,7 @@ function orderDom(m) {
   for (const P of panes) { try { if (m.moveBefore && P.el.isConnected) m.moveBefore(P.el, null); else m.append(P.el); } catch { m.append(P.el); } }
   return () => { for (const [el, t, l] of keep) { if (el.scrollTop !== t) el.scrollTop = t; if (el.scrollLeft !== l) el.scrollLeft = l; } };
 }
-function movePane(P, to) {
+function movePane(P, to, quiet = false) {
   const from = panes.indexOf(P); to = clamp(to, 0, panes.length - 1);
   if (from < 0 || from === to) return false;
   const act = panes[S.active], sz = sizes(), oldMain = panes[0];
@@ -103,7 +103,7 @@ function movePane(P, to) {
   S.active = -1; setActive(act ? act.i : to);
   if (S.cmp) updCmpBar();
   if (!$('#termpanel').hidden) renderTermPanel();
-  toast(`창 순서를 바꿨습니다 (${panes.map(q => q.t?.doc ? q.t.name.replace(/\.pdf$/i, '') : '빈 창').join(' · ')})`, 2600);
+  if (!quiet) toast(`창 순서를 바꿨습니다 (${panes.map(q => q.t?.doc ? q.t.name.replace(/\.pdf$/i, '') : '빈 창').join(' · ')})`, 2600);
   return true;
 }
 
@@ -225,6 +225,55 @@ function onDragDown(e) {
   addEventListener('pointermove', move, true); addEventListener('pointerup', up, true); addEventListener('pointercancel', up, true); addEventListener('keydown', key, true);
 }
 
+/* ---------- PDFs dropped on the card strip: between cards = new pane at that place, on a card = tab in that pane ---------- */
+function stripDropTarget(y) {
+  const st = $('#fstrip'), cards = $$('.fs-c', st);
+  $$('.fs-c.dtgt', st).forEach(c => c.classList.remove('dtgt')); $('#dmark').hidden = true;
+  let tg = null;
+  for (const [j, c] of cards.entries()) {
+    const r = c.getBoundingClientRect(); if (y < r.top || y > r.bottom) continue;
+    const f = (y - r.top) / r.height;
+    tg = f > 0.25 && f < 0.75 ? { mode: 'tab', card: c } : { mode: 'new', k: f <= 0.25 ? j : j + 1 };
+    break;
+  }
+  if (!tg) tg = { mode: 'new', k: insAtY(cards, y) };
+  if (tg.mode === 'new' && panes.length >= MAXP) tg = { mode: 'tab', card: cards[clamp(tg.k - 1, 0, cards.length - 1)], full: true };
+  if (tg.mode === 'tab') { tg.card.classList.add('dtgt'); return { mode: 'tab', P: panes[+tg.card.dataset.ps], full: !!tg.full }; }
+  if (cards.length) markBetweenY(cards, tg.k);
+  return { mode: 'new', at: tg.k + 1 };
+}
+function clearStripDrop() { const st = $('#fstrip'); st.classList.remove('fdrag'); $$('.fs-c.dtgt', st).forEach(c => c.classList.remove('dtgt')); $('#dmark').hidden = true; }
+async function addToStrip(es, tg) {
+  if (!es?.length) return;
+  if (tg.mode === 'tab') {
+    for (const en of es) await tg.P.open(en);
+    showRight(tg.P); setActive(tg.P.i);
+    toast(tg.full ? `창은 ${MAXP}개까지라서 ${tg.P.i + 1}번 창에 탭으로 열었습니다` : `${tg.P.i + 1}번 창에 열었습니다`, 3000);
+    return;
+  }
+  let at = clamp(tg.at, 1, panes.length), first = null, made = 0; const rest = [];
+  for (const en of es) {
+    if (panes.length >= MAXP) { rest.push(en); continue; }
+    const Q = addPane(true); movePane(Q, at, true); at = Q.i + 1; made++; first = first || Q;
+    await Q.open(en);
+  }
+  const host = panes[Math.max(1, at - 1)] || panes[panes.length - 1];
+  for (const en of rest) await host.open(en);
+  if (first) { showRight(first); setActive(first.i); }
+  toast(made ? `새 창 ${made}개로 추가했습니다${rest.length ? ` · 창이 가득 차서 ${rest.length}개는 ${host.i + 1}번 창에 탭으로 열었습니다` : ''}` : `창이 가득 차서 ${host.i + 1}번 창에 탭으로 열었습니다`, 3500);
+}
+function initStripDrop() {
+  const st = $('#fstrip'), isFiles = e => [...(e.dataTransfer?.types || [])].includes('Files');
+  st.addEventListener('dragover', e => { if (!isFiles(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; st.classList.add('fdrag'); stripDropTarget(e.clientY); });
+  st.addEventListener('dragleave', e => { if (!st.contains(e.relatedTarget)) clearStripDrop(); });
+  st.addEventListener('drop', async e => {
+    if (!isFiles(e)) return; e.preventDefault();
+    const tg = stripDropTarget(e.clientY); clearStripDrop();
+    addToStrip(await dropEntries(e), tg);
+  });
+  st.addEventListener('click', async e => { if (e.target.closest('button.fs-add')) addToStrip(await pickEntries(), { mode: 'new', at: panes.length }); });
+}
+
 /* ---------- 'f' layout: pane 1 fixed on the left, one other pane on the right, the rest as cards in a strip ---------- */
 const FS = { img: new WeakMap(), t: 0 };
 function fsizes() { if (!Array.isArray(S.fsz) || S.fsz.length !== 2 || S.fsz.some(v => !(v > 0))) S.fsz = [1, 1]; return S.fsz; }
@@ -247,7 +296,9 @@ function renderStrip() {
       + `<span class="fs-top"><span class="xp-pno${P.i === S.active ? ' on' : ''}">${P.i + 1}</span>${P === F ? '<span class="fs-now">보는 중</span>' : ''}${nt > 1 ? `<span class="fs-tabs">탭 ${nt}</span>` : ''}</span>`
       + `<span class="fs-img" data-k="${P.i}">${ok ? '' : icon('file')}</span><span class="fs-nm">${ok ? esc(t.name.replace(/\.pdf$/i, '')) : '빈 창'}</span>`
       + (ok ? `<span class="fs-pg">${t.cur + 1} / ${t.pages.length}쪽${t.dirty ? '<i class="tdot" title="저장하지 않은 표시"></i>' : ''}</span>` : '') + '</button>';
-  }).join('');
+  }).join('') + (panes.length < MAXP
+    ? `<button class="fs-add" type="button" title="PDF를 끌어다 놓거나 눌러서 새 창으로 열기">${icon('plus')}<b>PDF 추가</b><span>끌어다 놓거나 눌러서 새 창으로</span></button>`
+    : `<div class="fs-add full"><b>창 ${MAXP}개 (최대)</b><span>카드 위에 놓으면 그 창에 탭으로 열립니다</span></div>`);
   for (const P of list) if (P.t?.doc) stripImg(P, $(`.fs-img[data-k="${P.i}"]`, st));
 }
 async function stripImg(P, box) {
@@ -341,7 +392,7 @@ function toggleSync() {
 }
 function setNight(v) { S.night = v; LS.set('night', v); document.documentElement.classList.toggle('night', v); $('#b-night').setAttribute('aria-pressed', v); }
 /* the build reads this list for the manual's shortcut table: keep it a plain array literal */
-const HELP_ROWS = /*HELP*/[['Ctrl O', '파일 열기 (새 탭)'], ['Ctrl W / Ctrl Tab', '탭 닫기 / 다음 탭', 'app'], ['Ctrl P', '인쇄 — 문서·쪽 범위를 고른 뒤 인쇄 창에서 프린터(연결·네트워크) 선택, 하이라이트도 함께 인쇄'], ['탭 닫기 (위쪽 띠)', '열린 탭을 창별로 체크해 닫거나 모두 닫기 · 최근 닫은 탭을 골라 원래 창·보던 쪽으로 다시 열기'], ['Ctrl Shift T', '마지막으로 닫은 탭 다시 열기 (윈도우 앱)'], ['Ctrl S / Ctrl Shift S', '저장 / 다른 이름으로 저장'], ['Ctrl F', '검색 (선택한 글자로 바로 검색)'], ['G', '쪽·식별번호·청구항 입력칸으로 이동 (12 → 12쪽, 0012 → [0012], c3 → 청구항 3)'], ['Ctrl Z / Ctrl Y', '실행 취소 / 다시 실행'], ['Ctrl + / Ctrl − / Ctrl 0', '확대 / 축소 / 폭 맞춤 (Ctrl+휠도 가능)'], ['H', '바로 칠하기 켜기·끄기'], ['A', '영역(사각형) 표시'], ['1 ~ 5', '선택한 글자를 해당 색으로 칠하기 (선택 없으면 색만 바꿈)'], ['S', '동기 스크롤 켜기·끄기'], ['N / P', '비교 중 다음 / 이전 바뀐 곳'], ['T / Shift T', '이 창의 미리보기 패널 열기·닫기 / 모든 창 한꺼번에 (위쪽 띠의 미리보기 버튼과 같음)'], ['[ / ]', '이전 창 / 다음 창으로 이동'], ['창 추가 / 닫기', '위쪽 띠의 − 2창 + 로 최대 6개 (파일 여러 개를 한꺼번에 열면 창이 자동으로 늘어납니다)'], ['본원 고정 + 바꿔 보기', '배치 버튼 맨 오른쪽 — 1번 창은 왼쪽 고정, 오른쪽에 다른 창 하나, 나머지 창은 맨 오른쪽 미리보기 카드로 표시 (카드를 누르거나 [ / ] 키로 오른쪽 창 바꾸기, 카드를 위아래로 끌어 순서 바꾸기, 가운데 경계선을 끌어 폭 조절)'], ['창 순서 바꾸기', '창 머리의 번호·파일 이름을 끌어 다른 창의 앞(왼쪽·위)이나 뒤(오른쪽·아래)에 놓기 — 한 창 보기에서는 위쪽 띠의 창 번호를 끌기, 더보기 메뉴의 "창 순서 앞으로/뒤로"도 가능'], ['탭 옮기기', '탭을 끌어 순서를 바꾸거나, 다른 창에 놓아 그 창으로 옮기기 (Esc로 취소)'], ['← / →', '이전 쪽 / 다음 쪽'], ['Ctrl·Shift + 썸네일', '여러 쪽 골라 추출'], ['Delete', '고른 표시 지우기'], ['Esc', '팝업·검색·모드 닫기']]/*END*/;
+const HELP_ROWS = /*HELP*/[['Ctrl O', '파일 열기 (새 탭)'], ['Ctrl W / Ctrl Tab', '탭 닫기 / 다음 탭', 'app'], ['Ctrl P', '인쇄 — 문서·쪽 범위를 고른 뒤 인쇄 창에서 프린터(연결·네트워크) 선택, 하이라이트도 함께 인쇄'], ['탭 닫기 (위쪽 띠)', '열린 탭을 창별로 체크해 닫거나 모두 닫기 · 최근 닫은 탭을 골라 원래 창·보던 쪽으로 다시 열기'], ['Ctrl Shift T', '마지막으로 닫은 탭 다시 열기 (윈도우 앱)'], ['Ctrl S / Ctrl Shift S', '저장 / 다른 이름으로 저장'], ['Ctrl F', '검색 (선택한 글자로 바로 검색)'], ['G', '쪽·식별번호·청구항 입력칸으로 이동 (12 → 12쪽, 0012 → [0012], c3 → 청구항 3)'], ['Ctrl Z / Ctrl Y', '실행 취소 / 다시 실행'], ['Ctrl + / Ctrl − / Ctrl 0', '확대 / 축소 / 폭 맞춤 (Ctrl+휠도 가능)'], ['H', '바로 칠하기 켜기·끄기'], ['A', '영역(사각형) 표시'], ['1 ~ 5', '선택한 글자를 해당 색으로 칠하기 (선택 없으면 색만 바꿈)'], ['S', '동기 스크롤 켜기·끄기'], ['N / P', '비교 중 다음 / 이전 바뀐 곳'], ['T / Shift T', '이 창의 미리보기 패널 열기·닫기 / 모든 창 한꺼번에 (위쪽 띠의 미리보기 버튼과 같음)'], ['[ / ]', '이전 창 / 다음 창으로 이동'], ['창 추가 / 닫기', '위쪽 띠의 − 2창 + 로 최대 6개 (파일 여러 개를 한꺼번에 열면 창이 자동으로 늘어납니다)'], ['본원 고정 + 바꿔 보기', '배치 버튼 맨 오른쪽 — 1번 창은 왼쪽 고정, 오른쪽에 다른 창 하나, 나머지 창은 맨 오른쪽 미리보기 카드로 표시 (카드를 누르거나 [ / ] 키로 오른쪽 창 바꾸기, 카드를 위아래로 끌어 순서 바꾸기, 탐색기의 PDF를 카드 사이에 놓으면 새 창·카드 위에 놓으면 그 창의 탭으로 열기, 가운데 경계선을 끌어 폭 조절)'], ['창 순서 바꾸기', '창 머리의 번호·파일 이름을 끌어 다른 창의 앞(왼쪽·위)이나 뒤(오른쪽·아래)에 놓기 — 한 창 보기에서는 위쪽 띠의 창 번호를 끌기, 더보기 메뉴의 "창 순서 앞으로/뒤로"도 가능'], ['탭 옮기기', '탭을 끌어 순서를 바꾸거나, 다른 창에 놓아 그 창으로 옮기기 (Esc로 취소)'], ['← / →', '이전 쪽 / 다음 쪽'], ['Ctrl·Shift + 썸네일', '여러 쪽 골라 추출'], ['Delete', '고른 표시 지우기'], ['Esc', '팝업·검색·모드 닫기']]/*END*/;
 function openManual() {
   if (NATIVE?.openManual) { NATIVE.openManual(); return; }
   const w = window.PDV_MANUAL && window.open(window.PDV_MANUAL, '_blank');
@@ -386,6 +437,7 @@ function init() {
   $('#b-table').onclick = () => tableDialog(0);
   initTabPanel();
   initUpdate();
+  initStripDrop();
   const cb = $('#cmpbar');
   cb.onclick = e => { const a = e.target.closest('[data-c]')?.dataset.c; if (!a || !S.cmp) return; if (a === 'prev') gotoChange(S.cmp.idx - 1); else if (a === 'next') gotoChange(S.cmp.idx + 1); else if (a === 'list') changeList(); else if (a === 'mark') changesToHighlights(); else if (a === 'again') compareDialog(); else if (a === 'end') endCompare(); };
   const tp = $('#termpanel');
