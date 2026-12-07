@@ -1,0 +1,79 @@
+# 버전 태그(v1.2.3)를 올리면 윈도우에서 설치 파일과 사용설명서를 만들어 릴리스에 붙입니다.
+name: 윈도우 설치 파일 빌드·배포
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            electron/package-lock.json
+
+      - name: 버전 확인 (태그 = electron/package.json)
+        shell: bash
+        run: |
+          V=$(node -p "require('./electron/package.json').version")
+          echo "VERSION=$V" >> "$GITHUB_ENV"
+          if [[ "$GITHUB_REF_TYPE" == "tag" && "$GITHUB_REF_NAME" != "v$V" ]]; then
+            echo "::error::태그 $GITHUB_REF_NAME 와 electron/package.json 버전 v$V 가 다릅니다"; exit 1
+          fi
+
+      - name: 앱과 사용설명서 만들기
+        run: |
+          npm ci
+          node build.mjs
+
+      - name: 윈도우 앱 묶기
+        working-directory: electron
+        run: |
+          npm ci
+          npx electron-builder --win dir --x64 --publish never
+
+      - name: NSIS 준비
+        shell: pwsh
+        run: |
+          if (-not (Get-Command makensis -ErrorAction SilentlyContinue) -and -not (Test-Path "${env:ProgramFiles(x86)}\NSIS\makensis.exe")) { choco install nsis -y --no-progress }
+
+      - name: 설치 파일 만들기
+        working-directory: electron
+        run: node build/installer.js
+
+      - name: 배포 파일 정리
+        shell: pwsh
+        run: |
+          Compress-Archive -Path "electron/release/PDF-Dual-Viewer-Setup-$env:VERSION.exe" -DestinationPath "PDF-Dual-Viewer-Setup-$env:VERSION.zip"
+          Copy-Item "dist/manual/PDF 듀얼뷰어 사용설명서 v$env:VERSION.html" "PDF-Dual-Viewer-Manual-v$env:VERSION.html"
+          node -e "const l=require('./manual/changelog.json')[0]; require('fs').writeFileSync('notes.md', l.items.map(i=>'- '+i).join('\n') + '\n\n**설치** — zip을 풀고 exe를 실행합니다(기존 버전 위에 덮어 설치).\n**사용설명서** — 아래 HTML 파일, 또는 앱의 도움말 → 사용설명서 열기.\n')"
+
+      - name: 릴리스에 올리기
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          name: PDF 듀얼뷰어 ${{ github.ref_name }}
+          body_path: notes.md
+          files: |
+            PDF-Dual-Viewer-Setup-${{ env.VERSION }}.zip
+            PDF-Dual-Viewer-Manual-v${{ env.VERSION }}.html
+
+      - name: 시험 빌드 결과 보관 (태그 없이 수동 실행했을 때)
+        if: github.ref_type != 'tag'
+        uses: actions/upload-artifact@v4
+        with:
+          name: PDF-Dual-Viewer-${{ env.VERSION }}
+          path: |
+            PDF-Dual-Viewer-Setup-*.zip
+            PDF-Dual-Viewer-Manual-*.html
