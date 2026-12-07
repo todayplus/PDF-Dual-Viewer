@@ -48,7 +48,7 @@ async function runUpdate() {
     }
     LS.set('updReopen', open.map(t => t.entry?.native).filter(Boolean));
     const r = await NATIVE.updateInstall();
-    if (r?.ok) { say(r.dry ? '업데이트 파일을 확인했습니다 (시험 실행)' : '설치 중… 잠시 후 새 버전으로 다시 열립니다'); return; }
+    if (r?.ok) { say(r.dry ? '업데이트 파일을 확인했습니다 (시험 실행)' : r.ui ? '설치 창을 열었습니다 — 안내에 따라 설치를 마치면 새 버전이 열립니다' : '설치 중… 잠시 후 새 버전으로 다시 열립니다'); return; }
     LS.set('updReopen', null); S.closed = before; saveClosed(); tabPanelChanged();
     if (r?.why === 'manual') { say('이 버전은 배포 페이지에서 직접 받아 설치하세요 (브라우저로 열었습니다)'); return; }
     say(`업데이트하지 못했습니다: ${esc(r?.why || '알 수 없는 오류')}`);

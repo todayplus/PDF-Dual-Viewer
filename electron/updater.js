@@ -49,9 +49,23 @@ async function download(url, file, size, onProgress) {
       const pct = total ? Math.floor(got / total * 100) : -1;
       if (pct !== lastPct) { lastPct = pct; onProgress(pct, got, total); }
     }
-  } finally { await new Promise(res => out.end(res)); }
+  } finally { await new Promise((res, rej) => { out.once('close', res); out.once('error', rej); out.end(); }); }   // 'close' = file handle released (not just 'finish')
   if (total && got !== total) throw new Error('내려받은 크기가 맞지 않습니다');
   return hash.digest('hex');
+}
+
+const sleep = ms => new Promise(res => setTimeout(res, ms));
+const BUSY = /EBUSY|EPERM|EACCES|ETXTBSY/;
+// start the installer; a freshly written .exe can stay locked for a moment (file handle, antivirus scan), so retry
+async function launch(file, args) {
+  let last;
+  for (let i = 0; i < 12; i++) {
+    try {
+      await new Promise((res, rej) => { const ch = spawn(file, args, { detached: true, stdio: 'ignore' }); ch.once('error', rej); ch.once('spawn', () => { ch.unref(); res(); }); });
+      return;
+    } catch (err) { last = err; if (!BUSY.test(String(err?.code || err?.message))) throw err; await sleep(500 + i * 250); }
+  }
+  throw last;
 }
 
 function register({ beforeQuit }) {
@@ -73,7 +87,13 @@ function register({ beforeQuit }) {
       if (got !== want) { try { fs.unlinkSync(file); } catch { } throw new Error('내려받은 파일이 손상되었습니다 (해시 불일치)'); }
       if (process.env.PDV_UPDATE_DRYRUN) return { ok: true, dry: true, file, sha256: got };
       await beforeQuit?.();
-      spawn(file, ['/S', '/UPDATE'], { detached: true, stdio: 'ignore', windowsHide: false }).unref();
+      try { await launch(file, ['/S', '/UPDATE']); }
+      catch (err) {
+        // last resort: open the installer window the normal way (it closes the app itself when the user goes on)
+        const msg = await shell.openPath(file);
+        if (msg) throw new Error(BUSY.test(String(err?.code)) ? '설치 파일이 다른 프로그램(백신 검사 등)에 잡혀 있어 실행하지 못했습니다' : msg);
+        return { ok: true, ui: true };
+      }
       setTimeout(() => app.exit(0), 400);
       return { ok: true };
     } catch (err) {
@@ -82,4 +102,4 @@ function register({ beforeQuit }) {
   });
 }
 
-module.exports = { register, newer };
+module.exports = { register, newer, launch };
