@@ -17,7 +17,7 @@ const PANE_HTML = `
   <span class="grow"></span>
   <div class="grp nav">
     <button class="ib b-prev" title="이전 쪽">${icon('up')}</button>
-    <input class="pnum" aria-label="쪽 번호 또는 식별번호·청구항" title="쪽 번호, 식별번호(0012 또는 [12]), 청구항(c3 또는 청구항3)을 입력하고 Enter" value="–"><span class="ptot">/ 0</span>
+    <input class="pnum" aria-label="쪽 번호" title="쪽 번호를 입력하고 Enter" data-t-gen="쪽 번호를 입력하고 Enter" data-t-pat="쪽 번호, 식별번호(0012 또는 [12]), 청구항(c3 또는 청구항3)을 입력하고 Enter" data-a-gen="쪽 번호" data-a-pat="쪽 번호 또는 식별번호·청구항" value="–"><span class="ptot">/ 0</span>
     <button class="ib b-next" title="다음 쪽">${icon('down')}</button>
   </div>
   <div class="grp zoom">
@@ -65,7 +65,7 @@ const PANE_HTML = `
 </div>
 <div class="pbody">
   <aside class="side">
-    <div class="tabs" role="tablist"><button data-t="thumbs" class="on" title="쪽 미리보기"><span class="tl">미리보기</span><span class="ts">쪽</span></button><button data-t="hls" title="표시 목록">표시 <b class="hcount">0</b></button><button data-t="toc" title="식별번호·청구항·목차"><span class="tl">번호·목차</span><span class="ts">목차</span></button></div>
+    <div class="tabs" role="tablist"><button data-t="thumbs" class="on" title="쪽 미리보기"><span class="tl">미리보기</span><span class="ts">쪽</span></button><button data-t="hls" title="표시 목록">표시 <b class="hcount">0</b></button><button data-t="toc" title="목차" data-t-gen="목차" data-t-pat="식별번호·청구항·목차"><span class="tl"><span class="pm-only">번호·목차</span><span class="gm-only">목차</span></span><span class="ts">목차</span></button></div>
     <div class="tpane thumbs"><div class="thbar" hidden></div></div>
     <div class="tpane hls" hidden></div>
     <div class="tpane toc" hidden></div>
@@ -104,6 +104,7 @@ class Pane {
     $('#panes').append(this.el);
     this.el.innerHTML = PANE_HTML;
     const q = s => $(s, this.el);
+    applyPMode(this.el);
     Object.assign(this, { view: q('.view'), emptyEl: q('.empty'), side: q('.side'), thumbBox: q('.tpane.thumbs'), thbar: q('.thbar'), hlsEl: q('.tpane.hls'), tocEl: q('.tpane.toc'), fname: q('.fname'), fbtn: q('.fbtn'), fmenu: q('.fmenu'), ffilter: q('.ffilter'), flist: q('.flist'), pnum: q('.pnum'), ptot: q('.ptot'), zsel: q('.zsel'), dirtyEl: q('.dirty'), sbar: q('.sbar'), sq: q('.sq'), scount: q('.scount'), loadEl: q('.loading'), ltext: q('.ltext'), lcancel: q('.lcancel'), hcount: q('.hcount'), mmenu: q('.mmenu'), saveBtn: q('.b-save'), tabbar: q('.tabbar'), notice: q('.notice') });
     this.tabs = []; this.t = null; this.lastFit = 'width'; this._quiet = 0; this.busy = false;
     this.sideOn = LS.get('side' + i, innerWidth > 900);
@@ -881,7 +882,7 @@ class Pane {
   async jumpInput() {
     const v = this.pnum.value.trim(), t = this.t; if (!t?.doc || !v) { this.updPage(); return; }
     const j = parseJump(v);
-    if (!j) { toast('쪽 번호, 식별번호(0012), 청구항(c3)을 입력하세요'); this.updPage(); return; }
+    if (!j) { toast(S.pmode ? '쪽 번호, 식별번호(0012), 청구항(c3)을 입력하세요' : '쪽 번호를 입력하세요'); this.updPage(); return; }
     if (j.type === 'page') this.go(j.n - 1); else await jumpTo(this, j.type, j.n, S.jumpBoth);
     this.view.focus({ preventScroll: true });
   }

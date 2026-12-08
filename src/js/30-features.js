@@ -9,8 +9,9 @@ const COLORS = [
 const TERM_COLORS = [[255, 205, 0], [0, 190, 110], [40, 140, 255], [255, 70, 160], [255, 130, 0], [150, 90, 255], [0, 185, 200], [225, 50, 50]];
 const colorName = rgb => { let best = 0, bd = 1e9; COLORS.forEach((c, i) => { const d = c.rgb.reduce((s, v, k) => s + (v - rgb[k]) ** 2, 0); if (d < bd) { bd = d; best = i; } }); return COLORS[best].name; };
 const MAXP = 10;
+if (LS.get('pmode', null) === null) LS.set('pmode', LS.get('layoutDef', 0) >= 2);   // v1.12.0 특허 업무 모드: 이전 버전을 쓰던 사용자는 켠 채(화면 그대로), 처음 쓰는 사용자는 끈 채 시작
 if (LS.get('layoutDef', 0) < 2) { LS.set('layout', 'f'); LS.set('layoutDef', 2); }   // v1.5.1: '본원 고정 + 바꿔 보기' becomes the default once; the user's later choice is kept
-const S = { layout: LS.get('layout', 'f'), n: clamp(LS.get('npanes', 2), 1, MAXP), sizes: LS.get('sizes', null), sync: false, syncBase: [], color: LS.get('color', 0), kind: LS.get('kind', 'hl'), mode: null, night: LS.get('night', false), active: 0, dir: null, recent: [], overwrite: false, hlCur: null, selPane: null, jumpBoth: LS.get('jumpBoth', false), terms: LS.get('terms', []), termsOn: true, cmp: null };
+const S = { layout: LS.get('layout', 'f'), n: clamp(LS.get('npanes', 2), 1, MAXP), sizes: LS.get('sizes', null), sync: false, syncBase: [], color: LS.get('color', 0), kind: LS.get('kind', 'hl'), mode: null, night: LS.get('night', false), active: 0, dir: null, recent: [], overwrite: false, hlCur: null, selPane: null, jumpBoth: LS.get('jumpBoth', false), terms: LS.get('terms', []), termsOn: true, cmp: null, pmode: LS.get('pmode', false) };
 const ENTRIES = new Map(); let KEYSEQ = 0;
 const keyOf = e => { if (!e.key) { e.key = 'e' + (++KEYSEQ); ENTRIES.set(e.key, e); } return e.key; };
 let panes = [];
