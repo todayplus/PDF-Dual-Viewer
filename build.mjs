@@ -136,7 +136,7 @@ fs.writeFileSync('dist/artifact/index.html', put(shell, `<script src="lib/pdf-li
     '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">',
     '<meta name="apple-mobile-web-app-title" content="PDF 듀얼뷰어">',
     '<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">',
-    '<script>window.PDV_WEB=true;</script>',
+    "<script>window.PDV_WEB=true;addEventListener('beforeinstallprompt',function(e){e.preventDefault();window.PDV_BIP=e;});</script>",
   ].join('\n');
   const idx = fs.readFileSync('dist/artifact/index.html', 'utf8');
   if (!idx.includes('</head>')) throw new Error('no </head> in index');
