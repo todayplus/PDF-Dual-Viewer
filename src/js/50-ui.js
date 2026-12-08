@@ -30,7 +30,29 @@ function hidePops() {
     if (c && selId === c.h.id) { selId = null; if (c.P.t) { c.P.drawHls(c.P.t, c.h.page); c.P.renderList(); } }
   }
 }
-function closeMenus() { panes.forEach(p => { p.closeMenu(); p.mmenu.hidden = true; }); }
+function closeMenus() { panes.forEach(p => { p.closeMenu(); p.mmenu.hidden = true; }); togglePatMenu(false); }
+/* ---------- 특허 업무 모드: 특허 도구를 위쪽 띠에 펼치고 특허 용어로 표시 (끄면 '특허 도구' 메뉴 안으로) ---------- */
+const PM_ATTR = { t: 'title', a: 'aria-label', ph: 'placeholder' };
+function applyPMode(root = document) {
+  const w = S.pmode ? 'Pat' : 'Gen';
+  for (const [k, attr] of Object.entries(PM_ATTR)) for (const el of root.querySelectorAll(`[data-${k}-gen]`)) el.setAttribute(attr, el.dataset[k + w]);
+  if (root === document) { document.body.classList.toggle('pmode', S.pmode); const c = $('#pm-on'); if (c) c.checked = S.pmode; }
+}
+function setPMode(on) {
+  S.pmode = !!on; LS.set('pmode', S.pmode); togglePatMenu(false); applyPMode();
+  toast(S.pmode ? '특허 업무 모드를 켰습니다 — 용어·대비표 버튼이 위쪽 띠에 나옵니다' : '특허 업무 모드를 껐습니다 — 특허 기능은 위쪽 띠의 "특허 도구" 메뉴에 있습니다', 3500);
+}
+function placePatMenu() {   // under the button; follows it while the top bar scrolls sideways (phones)
+  const m = $('#patmenu'), r = $('#b-patent').getBoundingClientRect();
+  if (r.right < 0 || r.left > innerWidth) { togglePatMenu(false); return; }
+  m.style.left = Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8)) + 'px'; m.style.top = Math.round(r.bottom + 4) + 'px';
+}
+function togglePatMenu(open) {
+  const m = $('#patmenu'), b = $('#b-patent'); if (!m || !b) return;
+  open ??= m.hidden;
+  if (open) { m.hidden = false; placePatMenu(); } else m.hidden = true;
+  b.setAttribute('aria-expanded', String(!!open));
+}
 
 /* ---------- global UI ---------- */
 function setActive(i) {
@@ -392,7 +414,7 @@ function toggleSync() {
 }
 function setNight(v) { S.night = v; LS.set('night', v); document.documentElement.classList.toggle('night', v); $('#b-night').setAttribute('aria-pressed', v); }
 /* the build reads this list for the manual's shortcut table: keep it a plain array literal */
-const HELP_ROWS = /*HELP*/[['Ctrl O', '파일 열기 (새 탭)'], ['Ctrl W / Ctrl Tab', '탭 닫기 / 다음 탭', 'app'], ['Ctrl P', '인쇄 — 문서·쪽 범위를 고른 뒤 인쇄 창에서 프린터(연결·네트워크) 선택, 하이라이트도 함께 인쇄'], ['탭 닫기 (위쪽 띠)', '열린 탭을 창별로 체크해 닫거나 모두 닫기 · 최근 닫은 탭을 골라 원래 창·보던 쪽으로 다시 열기'], ['Ctrl Shift T', '마지막으로 닫은 탭 다시 열기 (윈도우 앱)'], ['Ctrl S / Ctrl Shift S', '저장 / 다른 이름으로 저장'], ['Ctrl F', '검색 (선택한 글자로 바로 검색)'], ['G', '쪽·식별번호·청구항 입력칸으로 이동 (12 → 12쪽, 0012 → [0012], c3 → 청구항 3)'], ['Ctrl Z / Ctrl Y', '실행 취소 / 다시 실행'], ['Ctrl + / Ctrl − / Ctrl 0', '확대 / 축소 / 폭 맞춤 (Ctrl+휠도 가능)'], ['H', '바로 칠하기 켜기·끄기'], ['A', '영역(사각형) 표시'], ['D', '스캔 문서 선명하게 켜기·끄기 — 스캔(이미지)으로 된 쪽의 흐린 글자를 진하고 또렷하게 (위쪽 띠 오른쪽 반쪽 원 버튼, 글자로 된 PDF는 그대로)'], ['1 ~ 5', '선택한 글자를 해당 색으로 칠하기 (선택 없으면 색만 바꿈)'], ['S', '동기 스크롤 켜기·끄기'], ['N / P', '비교 중 다음 / 이전 바뀐 곳'], ['T / Shift T', '이 창의 미리보기 패널 열기·닫기 / 모든 창 한꺼번에 (위쪽 띠의 미리보기 버튼과 같음)'], ['[ / ]', '이전 창 / 다음 창으로 이동'], ['창 추가 / 닫기', '위쪽 띠의 − 2창 + 로 최대 10개 (파일 여러 개를 한꺼번에 열면 창이 자동으로 늘어납니다)'], ['본원 고정 + 바꿔 보기', '배치 버튼 맨 오른쪽 — 1번 창은 왼쪽 고정, 오른쪽에 다른 창 하나, 나머지 창은 맨 오른쪽 미리보기 카드로 표시 (카드를 누르거나 [ / ] 키로 오른쪽 창 바꾸기, 카드를 위아래로 끌어 순서 바꾸기, 탐색기의 PDF를 카드 사이에 놓으면 새 창·카드 위에 놓으면 그 창의 탭으로 열기, 가운데 경계선을 끌어 폭 조절)'], ['창 순서 바꾸기', '창 머리의 번호·파일 이름을 끌어 다른 창의 앞(왼쪽·위)이나 뒤(오른쪽·아래)에 놓기 — 한 창 보기에서는 위쪽 띠의 창 번호를 끌기, 더보기 메뉴의 "창 순서 앞으로/뒤로"도 가능'], ['탭 옮기기', '탭을 끌어 순서를 바꾸거나, 다른 창에 놓아 그 창으로 옮기기 (Esc로 취소)'], ['← / →', '이전 쪽 / 다음 쪽'], ['Ctrl·Shift + 썸네일', '여러 쪽 골라 추출'], ['Delete', '고른 표시 지우기'], ['Esc', '팝업·검색·모드 닫기']]/*END*/;
+const HELP_ROWS = /*HELP*/[['Ctrl O', '파일 열기 (새 탭)'], ['Ctrl W / Ctrl Tab', '탭 닫기 / 다음 탭', 'app'], ['Ctrl P', '인쇄 — 문서·쪽 범위를 고른 뒤 인쇄 창에서 프린터(연결·네트워크) 선택, 하이라이트도 함께 인쇄'], ['탭 닫기 (위쪽 띠)', '열린 탭을 창별로 체크해 닫거나 모두 닫기 · 최근 닫은 탭을 골라 원래 창·보던 쪽으로 다시 열기'], ['Ctrl Shift T', '마지막으로 닫은 탭 다시 열기 (윈도우 앱)'], ['Ctrl S / Ctrl Shift S', '저장 / 다른 이름으로 저장'], ['Ctrl F', '검색 (선택한 글자로 바로 검색)'], ['G', '쪽·식별번호·청구항 입력칸으로 이동 (12 → 12쪽, 0012 → [0012], c3 → 청구항 3)'], ['Ctrl Z / Ctrl Y', '실행 취소 / 다시 실행'], ['Ctrl + / Ctrl − / Ctrl 0', '확대 / 축소 / 폭 맞춤 (Ctrl+휠도 가능)'], ['H', '바로 칠하기 켜기·끄기'], ['A', '영역(사각형) 표시'], ['D', '스캔 문서 선명하게 켜기·끄기 — 스캔(이미지)으로 된 쪽의 흐린 글자를 진하고 또렷하게 (위쪽 띠 오른쪽 반쪽 원 버튼, 글자로 된 PDF는 그대로)'], ['1 ~ 5', '선택한 글자를 해당 색으로 칠하기 (선택 없으면 색만 바꿈)'], ['S', '동기 스크롤 켜기·끄기'], ['N / P', '비교 중 다음 / 이전 바뀐 곳'], ['T / Shift T', '이 창의 미리보기 패널 열기·닫기 / 모든 창 한꺼번에 (위쪽 띠의 미리보기 버튼과 같음)'], ['[ / ]', '이전 창 / 다음 창으로 이동'], ['특허 도구 (위쪽 띠)', '구성요소 용어 색 표시 · 구성 번호로 대비표 · 식별번호·청구항 이동 — 도움말 창의 "특허 업무 모드"를 켜면 위쪽 띠에 펼쳐 보이고, 끄면 "특허 도구" 메뉴에 모아 둠'], ['창 추가 / 닫기', '위쪽 띠의 − 2창 + 로 최대 10개 (파일 여러 개를 한꺼번에 열면 창이 자동으로 늘어납니다)'], ['본원 고정 + 바꿔 보기', '배치 버튼 맨 오른쪽 — 1번 창은 왼쪽 고정, 오른쪽에 다른 창 하나, 나머지 창은 맨 오른쪽 미리보기 카드로 표시 (카드를 누르거나 [ / ] 키로 오른쪽 창 바꾸기, 카드를 위아래로 끌어 순서 바꾸기, 탐색기의 PDF를 카드 사이에 놓으면 새 창·카드 위에 놓으면 그 창의 탭으로 열기, 가운데 경계선을 끌어 폭 조절)'], ['창 순서 바꾸기', '창 머리의 번호·파일 이름을 끌어 다른 창의 앞(왼쪽·위)이나 뒤(오른쪽·아래)에 놓기 — 한 창 보기에서는 위쪽 띠의 창 번호를 끌기, 더보기 메뉴의 "창 순서 앞으로/뒤로"도 가능'], ['탭 옮기기', '탭을 끌어 순서를 바꾸거나, 다른 창에 놓아 그 창으로 옮기기 (Esc로 취소)'], ['← / →', '이전 쪽 / 다음 쪽'], ['Ctrl·Shift + 썸네일', '여러 쪽 골라 추출'], ['Delete', '고른 표시 지우기'], ['Esc', '팝업·검색·모드 닫기']]/*END*/;
 function openManual() {
   if (NATIVE?.openManual) { NATIVE.openManual(); return; }
   const w = window.PDV_MANUAL && window.open(window.PDV_MANUAL, '_blank');
@@ -408,9 +430,10 @@ function showLicenses() {
   dialog({ title: '오픈소스 라이선스', wide: true, buttons: [{ label: '뒤로', value: 'back' }, { label: '닫기', value: true, primary: true }], html: `<p class="tip">PDF 듀얼뷰어에는 아래 오픈소스 소프트웨어가 들어 있습니다. 각 라이선스에 따라 저작권 표시와 라이선스 전문을 싣습니다. 이름을 누르면 전문이 펼쳐집니다.</p><div class="osslist">${O.list.map(row).join('')}${app}</div><p class="tip">PDF 듀얼뷰어 자체는 오픈소스로 배포하지 않습니다. ${COPYRIGHT}</p>` }).then(v => { if (v === 'back') showHelp(); });
 }
 function showHelp() {
-  const rows = HELP_ROWS.filter(r => !r[2] || NATIVE);
+  const gen = { 'G': ['G', '쪽 번호 입력칸으로 이동 (12 → 12쪽, 특허 업무 모드에서는 0012 → [0012], c3 → 청구항 3도)'], '본원 고정 + 바꿔 보기': ['기준 문서 고정 + 바꿔 보기'] };
+  const rows = HELP_ROWS.filter(r => !r[2] || NATIVE).map(r => S.pmode || !gen[r[0]] ? r : [gen[r[0]][0], gen[r[0]][1] ?? r[1]]);
 
-  dialog({ title: `사용법과 단축키 · v${window.PDV_VERSION || ''}`, wide: true, buttons: [...(NATIVE?.updateCheck ? [{ label: '업데이트 확인', value: 'upd' }] : []), ...(pwaOn() && !isStandalone() ? [{ label: '앱으로 설치', value: 'install' }] : []), ...(NATIVE?.openManual || window.PDV_MANUAL ? [{ label: '사용설명서 열기', value: 'manual' }] : []), { label: '닫기', value: true, primary: true }], html: `<table class="keys">${rows.map(([k, v]) => `<tr><td><kbd>${esc(k)}</kbd></td><td>${esc(v)}</td></tr>`).join('')}</table><p class="tip"><b>표시 저장</b> — 형광·밑줄·취소선과 메모·구성 번호는 표준 PDF 주석으로 파일 안에 들어가 아크로뱃·엣지에서도 보이고, 다시 열면 이 앱에서 계속 고칠 수 있습니다. 저장 전 작업은 이 PC에 자동 보관됩니다.</p><p class="tip"><b>대비표</b> — 표시를 누르고 구성 번호(1, 1-2…)를 넣으면 양쪽 문서의 같은 번호끼리 한 줄로 짝지어집니다. 용어 하이라이트 결과도 넣을 수 있습니다.</p>${NATIVE?.updateCheck ? `<label class="chk"><input type="checkbox" id="h-upd"${LS.get('updAuto', true) ? ' checked' : ''}> 앱을 켤 때 새 버전이 있는지 확인</label>` : ''}<p class="tip"><b>보안</b> — 파일과 글자 인식은 모두 이 기기 안에서 처리되며 어디에도 전송되지 않습니다.</p>${LEGAL_HTML}`, onOpen: (d, done) => { $('#h-oss', d).onclick = () => done('oss'); } }).then(v => { if (NATIVE?.updateCheck) LS.set('updAuto', dialog.form['h-upd'] !== false); if (v === 'manual') openManual(); else if (v === 'upd') checkUpdate(true); else if (v === 'install') installApp(); else if (v === 'oss') showLicenses(); });
+  dialog({ title: `사용법과 단축키 · v${window.PDV_VERSION || ''}`, wide: true, buttons: [...(NATIVE?.updateCheck ? [{ label: '업데이트 확인', value: 'upd' }] : []), ...(pwaOn() && !isStandalone() ? [{ label: '앱으로 설치', value: 'install' }] : []), ...(NATIVE?.openManual || window.PDV_MANUAL ? [{ label: '사용설명서 열기', value: 'manual' }] : []), { label: '닫기', value: true, primary: true }], html: `<table class="keys">${rows.map(([k, v]) => `<tr><td><kbd>${esc(k)}</kbd></td><td>${esc(v)}</td></tr>`).join('')}</table><p class="tip"><b>표시 저장</b> — 형광·밑줄·취소선과 메모·구성 번호는 표준 PDF 주석으로 파일 안에 들어가 아크로뱃·엣지에서도 보이고, 다시 열면 이 앱에서 계속 고칠 수 있습니다. 저장 전 작업은 이 PC에 자동 보관됩니다.</p>${S.pmode ? '<p class="tip"><b>대비표</b> — 표시를 누르고 구성 번호(1, 1-2…)를 넣으면 양쪽 문서의 같은 번호끼리 한 줄로 짝지어집니다. 용어 하이라이트 결과도 넣을 수 있습니다.</p>' : ''}<label class="chk"><input type="checkbox" id="h-pmode"${S.pmode ? ' checked' : ''}> <b>특허 업무 모드</b> — 특허 도구(구성요소 용어 색 표시·대비표·식별번호·청구항 이동)를 위쪽 띠에 펼치고, 화면 문구를 특허 용어(본원 등)로 표시</label>${NATIVE?.updateCheck ? `<label class="chk"><input type="checkbox" id="h-upd"${LS.get('updAuto', true) ? ' checked' : ''}> 앱을 켤 때 새 버전이 있는지 확인</label>` : ''}<p class="tip"><b>보안</b> — 파일과 글자 인식은 모두 이 기기 안에서 처리되며 어디에도 전송되지 않습니다.</p>${LEGAL_HTML}`, onOpen: (d, done) => { $('#h-oss', d).onclick = () => done('oss'); } }).then(v => { if (NATIVE?.updateCheck) LS.set('updAuto', dialog.form['h-upd'] !== false); const pm = dialog.form['h-pmode']; if (typeof pm === 'boolean' && pm !== S.pmode) setPMode(pm); if (v === 'manual') openManual(); else if (v === 'upd') checkUpdate(true); else if (v === 'install') installApp(); else if (v === 'oss') showLicenses(); });
 }
 
 /* ---------- init ---------- */
@@ -419,7 +442,7 @@ function init() {
   const sw = COLORS.map((c, i) => `<button class="sw" style="--c:${c.hex}" data-c="${i}" title="${c.name} (${i + 1})" aria-label="${c.name}"></button>`).join('');
   const kinds = `<div class="kseg">${['hl', 'ul', 'so'].map(k => `<button data-k="${k}" title="${KIND_NAME[k]}" aria-label="${KIND_NAME[k]}">${icon('k' + k)}</button>`).join('')}</div>`;
   $('#selpop').innerHTML = `<div class="swr">${sw}${kinds}</div><div class="row2"><button class="btn sm" data-a="copy">${icon('copy')}복사</button><button class="btn sm" data-a="find">${icon('search')}다른 창에서 찾기</button><button class="btn sm" data-a="term">${icon('tag')}용어로 추가</button></div>`;
-  $('#hlpop').innerHTML = `<div class="swr">${sw}${kinds}</div><p class="ptxt"></p><input class="lbl" placeholder="구성 번호 (예: 1, 1-2) — 대비표에서 짝짓기" aria-label="구성 번호"><textarea class="memo" rows="2" placeholder="메모 — PDF 주석 내용으로 함께 저장됩니다"></textarea><div class="row"><button class="btn sm" data-a="copy">${icon('copy')}텍스트 복사</button><button class="btn sm danger" data-a="del">${icon('trash')}삭제</button></div>`;
+  $('#hlpop').innerHTML = `<div class="swr">${sw}${kinds}</div><p class="ptxt"></p><input class="lbl" placeholder="구성 번호 (예: 1, 1-2) — 대비표에서 짝짓기" data-ph-gen="구성 번호 (선택 — 특허 도구의 대비표용)" data-ph-pat="구성 번호 (예: 1, 1-2) — 대비표에서 짝짓기" aria-label="구성 번호"><textarea class="memo" rows="2" placeholder="메모 — PDF 주석 내용으로 함께 저장됩니다"></textarea><div class="row"><button class="btn sm" data-a="copy">${icon('copy')}텍스트 복사</button><button class="btn sm danger" data-a="del">${icon('trash')}삭제</button></div>`;
   $('#panes').insertAdjacentHTML('beforeend', '<aside id="fstrip" hidden aria-label="다른 창 미리보기"></aside>'); S.fsz = LS.get('fsz', null);
   for (let k = 0; k < S.n; k++) panes.push(new Pane(k));
   setColor(S.color); setKind(S.kind); setNight(S.night); applyLayout(); setActive(0);
@@ -445,6 +468,12 @@ function init() {
   $('#b-compare').onclick = () => S.cmp ? endCompare() : compareDialog();
   $('#b-terms').onclick = () => $('#termpanel').hidden ? openTermPanel() : closeTermPanel();
   $('#b-table').onclick = () => tableDialog(0);
+  $('#b-patent').onclick = () => togglePatMenu();
+  $('#patmenu').onclick = e => { const b = e.target.closest('[data-pm]'); if (!b) return; togglePatMenu(false); const a = b.dataset.pm, P = panes[S.active];
+    if (a === 'terms') $('#b-terms').click(); else if (a === 'table') $('#b-table').click(); else if (a === 'jump') { if (P?.doc) { P.pnum.focus(); P.pnum.select(); } else toast('먼저 문서를 여세요'); } };
+  $('#pm-on').onchange = e => setPMode(e.target.checked);
+  $('.top').addEventListener('scroll', () => { if (!$('#patmenu').hidden) placePatMenu(); }, { passive: true }); addEventListener('resize', () => togglePatMenu(false));
+  applyPMode();
   initTabPanel();
   initUpdate();
   initStripDrop();
@@ -483,6 +512,7 @@ function init() {
   document.addEventListener('pointerdown', e => {
     if (!e.target.closest('.fsel')) panes.forEach(p => p.closeMenu());
     if (!e.target.closest('.more')) panes.forEach(p => { p.mmenu.hidden = true; });
+    if (!e.target.closest('#patmenu, #b-patent')) togglePatMenu(false);
     if (!e.target.closest('.pop') && !e.target.closest('.view')) hidePops();
   }, true);
   // text selection helper ported from PDF.js TextLayerBuilder: keeps drags over blank areas from jumping

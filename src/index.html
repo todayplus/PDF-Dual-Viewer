@@ -99,7 +99,7 @@ kbd{font:13px/1.2 var(--f);color:var(--mute);border:1px solid var(--line);border
     <button data-lay="h" title="좌우로 나란히" aria-label="좌우로 나란히"><svg class="i"><use href="#i-layh"/></svg></button>
     <button data-lay="v" title="위아래로" aria-label="위아래로"><svg class="i"><use href="#i-layv"/></svg></button>
     <button data-lay="g" title="바둑판 (창이 많을 때)" aria-label="바둑판"><svg class="i"><use href="#i-layg"/></svg></button>
-    <button data-lay="f" title="본원 고정 + 바꿔 보기 — 1번 창은 왼쪽에 고정, 오른쪽에 다른 창 하나, 나머지 창은 맨 오른쪽 미리보기를 눌러 바꿔 보기" aria-label="본원 고정 + 바꿔 보기"><svg class="i"><use href="#i-layf"/></svg></button>
+    <button data-lay="f" title="기준 문서 고정 + 바꿔 보기 — 1번 창은 왼쪽에 고정, 오른쪽에 다른 창 하나, 나머지 창은 맨 오른쪽 미리보기를 눌러 바꿔 보기" aria-label="기준 문서 고정 + 바꿔 보기" data-t-gen="기준 문서 고정 + 바꿔 보기 — 1번 창은 왼쪽에 고정, 오른쪽에 다른 창 하나, 나머지 창은 맨 오른쪽 미리보기를 눌러 바꿔 보기" data-t-pat="본원 고정 + 바꿔 보기 — 1번 창은 왼쪽에 고정, 오른쪽에 다른 창 하나, 나머지 창은 맨 오른쪽 미리보기를 눌러 바꿔 보기" data-a-gen="기준 문서 고정 + 바꿔 보기" data-a-pat="본원 고정 + 바꿔 보기"><svg class="i"><use href="#i-layf"/></svg></button>
   </div>
   <div class="seg pcount" id="pcount" role="group" aria-label="창 개수"><button data-pc="-" title="마지막 창 닫기" aria-label="창 줄이기"><svg class="i"><use href="#i-minus"/></svg></button><span class="pcn">2창</span><button data-pc="+" title="창 추가 (최대 10개)" aria-label="창 늘리기"><svg class="i"><use href="#i-plus"/></svg></button></div>
   <div class="seg" id="pswitch" role="group" aria-label="보이는 창 고르기" hidden></div>
@@ -112,8 +112,9 @@ kbd{font:13px/1.2 var(--f);color:var(--mute);border:1px solid var(--line);border
   <button class="tg" id="b-marea" aria-pressed="false" title="영역 표시 — 스캔 문서·도면용 (A)"><svg class="i"><use href="#i-area"/></svg><span class="lbl">영역</span></button>
   <span class="sep"></span>
   <button class="tg" id="b-compare" aria-pressed="false" title="두 문서 비교 — 바뀐 글자 표시"><svg class="i"><use href="#i-compare"/></svg><span class="lbl">비교</span></button>
-  <button class="tg" id="b-terms" aria-pressed="false" title="구성요소 용어를 색으로 표시"><svg class="i"><use href="#i-tag"/></svg><span class="lbl">용어</span></button>
-  <button class="tg" id="b-table" title="구성 번호로 대비표 만들기"><svg class="i"><use href="#i-table"/></svg><span class="lbl">대비표</span></button>
+  <button class="tg pm-only" id="b-terms" aria-pressed="false" title="구성요소 용어를 색으로 표시"><svg class="i"><use href="#i-tag"/></svg><span class="lbl">용어</span></button>
+  <button class="tg pm-only" id="b-table" title="구성 번호로 대비표 만들기"><svg class="i"><use href="#i-table"/></svg><span class="lbl">대비표</span></button>
+  <button class="tg gm-only" id="b-patent" aria-haspopup="menu" aria-expanded="false" title="특허 도구 — 구성요소 용어 색 표시, 대비표, 식별번호·청구항 이동"><svg class="i"><use href="#i-tag"/></svg><span class="lbl">특허 도구</span><svg class="i dn"><use href="#i-down"/></svg></button>
   <button class="tg" id="b-tabs" aria-pressed="false" title="탭 닫기·복원 — 열린 탭을 골라 닫거나 모두 닫고, 닫은 탭을 다시 열기"><svg class="i"><use href="#i-tabx"/></svg><span class="lbl">탭 닫기</span><b class="nb" title="다시 열 수 있는 닫은 탭" hidden></b></button>
   <span class="grow"></span>
   <button class="tg ic" id="b-sharp" aria-pressed="true" title="스캔 문서 선명하게 — 스캔(이미지)으로 된 쪽의 흐린 글자를 진하고 또렷하게 (D)" aria-label="스캔 문서 선명하게"><svg class="i"><use href="#i-sharp"/></svg></button>
@@ -121,6 +122,14 @@ kbd{font:13px/1.2 var(--f);color:var(--mute);border:1px solid var(--line);border
   <button class="tg ic" id="b-help" title="사용법과 단축키" aria-label="사용법과 단축키"><svg class="i"><use href="#i-help"/></svg></button>
 </header>
 
+<div id="patmenu" class="mmenu" role="menu" aria-label="특허 도구" hidden>
+  <p class="pm-h">특허 명세서·선행문헌 대조용 도구</p>
+  <button data-pm="terms" role="menuitem"><span><b>구성요소 용어 색 표시</b><small>청구항 구성요소 용어를 모든 창에서 색으로 찾아 표시</small></span></button>
+  <button data-pm="table" role="menuitem"><span><b>구성 번호로 대비표</b><small>표시에 붙인 구성 번호로 본원·인용발명을 한 줄로 짝지어 표로</small></span></button>
+  <button data-pm="jump" role="menuitem"><span><b>식별번호·청구항으로 이동</b><small>쪽 칸에 0012 → [0012], c3 → 청구항 3</small></span><kbd>G</kbd></button>
+  <hr>
+  <label class="chk pm-set"><input type="checkbox" id="pm-on"><span><b>특허 업무 모드</b><small>위 도구를 위쪽 띠에 펼치고, 화면 문구를 특허 용어(본원 등)로 표시</small></span></label>
+</div>
 <div id="updbar" hidden role="status"></div>
 <div id="cmpbar" hidden><span class="cb-t"></span><span class="grow"></span><button class="ib" data-c="prev" title="이전 바뀐 곳 (P)"><svg class="i"><use href="#i-up"/></svg></button><span class="cb-c"></span><button class="ib" data-c="next" title="다음 바뀐 곳 (N)"><svg class="i"><use href="#i-down"/></svg></button><button class="btn sm" data-c="list">목록</button><button class="btn sm" data-c="mark">표시로 남기기</button><button class="btn sm" data-c="again">다시 비교</button><button class="ib" data-c="end" title="비교 끝내기"><svg class="i"><use href="#i-x"/></svg></button></div>
 <aside id="tabpanel" hidden aria-label="탭 닫기·복원">
@@ -423,6 +432,8 @@ body{padding-bottom:env(safe-area-inset-bottom)}
 .chk{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mute)}
 .keys{width:100%;margin-bottom:10px;border-collapse:collapse}.keys td{padding:5px 4px;border-bottom:1px solid var(--line);vertical-align:top}.keys td:first-child{width:1%;padding-right:12px;white-space:nowrap}
 .tip{font-size:13px;color:var(--mute)}
+body:not(.pmode) .pm-only,body.pmode .gm-only{display:none!important}
+#b-patent .dn{width:12px;height:12px;margin-left:-2px}#patmenu{position:fixed;right:auto;left:0;top:0;z-index:60;width:min(330px,calc(100vw - 16px))}#patmenu .pm-h{margin:2px 10px 6px;font-size:12px;color:var(--mute)}#patmenu button span,#patmenu .pm-set span{display:flex;flex-direction:column;gap:2px}#patmenu small{font-size:12px;color:var(--mute);font-weight:400}#patmenu .pm-set{display:flex;align-items:flex-start;gap:8px;padding:8px 10px;border-radius:6px;cursor:pointer}#patmenu .pm-set:hover{background:var(--hover)}#patmenu .pm-set input{margin-top:3px}
 .legal{margin-top:14px!important;padding-top:10px;border-top:1px solid var(--line)}.lnk{padding:0;border:0;background:none;color:inherit;font:inherit;text-decoration:underline;cursor:pointer}.lnk:hover{color:var(--ink)}
 .osslist{max-height:min(60vh,560px);overflow:auto;margin-bottom:10px;border:1px solid var(--line);border-radius:8px}.oss{border-bottom:1px solid var(--line)}.oss:last-child{border-bottom:0}.oss summary{padding:7px 10px;font-size:13.5px;cursor:pointer}.oss summary small{color:var(--mute)}.oss[open] summary{background:var(--hover)}.oss p{margin:6px 10px!important;font-size:12.5px;word-break:break-all}.oss pre{margin:0 10px 10px;padding:8px 10px;max-height:240px;overflow:auto;white-space:pre-wrap;font-size:11.5px;line-height:1.45;background:var(--side);border-radius:6px}
 #toast{position:fixed;left:50%;bottom:22px;z-index:60;max-width:90vw;padding:10px 16px;border-radius:10px;background:var(--band);color:var(--bandInk);box-shadow:var(--shadow);text-align:center;opacity:0;transform:translate(-50%,16px);pointer-events:none;transition:opacity .2s,transform .2s}
