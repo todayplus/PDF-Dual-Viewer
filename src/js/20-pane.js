@@ -69,6 +69,7 @@ const PANE_HTML = `
     <div class="tpane thumbs"><div class="thbar" hidden></div></div>
     <div class="tpane hls" hidden></div>
     <div class="tpane toc" hidden></div>
+    <div class="rz side-rz" role="separator" aria-orientation="vertical" aria-label="미리보기 폭" title="끌어서 미리보기 폭 조절 · 두 번 누르면 기본 폭"></div>
   </aside>
   <div class="view" tabindex="0">
     <div class="empty">
@@ -104,7 +105,7 @@ class Pane {
     $('#panes').append(this.el);
     this.el.innerHTML = PANE_HTML;
     const q = s => $(s, this.el);
-    applyPMode(this.el);
+    applyPMode(this.el); sideResizer($('.side-rz', this.el));
     Object.assign(this, { view: q('.view'), emptyEl: q('.empty'), side: q('.side'), thumbBox: q('.tpane.thumbs'), thbar: q('.thbar'), hlsEl: q('.tpane.hls'), tocEl: q('.tpane.toc'), fname: q('.fname'), fbtn: q('.fbtn'), fmenu: q('.fmenu'), ffilter: q('.ffilter'), flist: q('.flist'), pnum: q('.pnum'), ptot: q('.ptot'), zsel: q('.zsel'), dirtyEl: q('.dirty'), sbar: q('.sbar'), sq: q('.sq'), scount: q('.scount'), loadEl: q('.loading'), ltext: q('.ltext'), lcancel: q('.lcancel'), hcount: q('.hcount'), mmenu: q('.mmenu'), saveBtn: q('.b-save'), tabbar: q('.tabbar'), notice: q('.notice') });
     this.tabs = []; this.t = null; this.lastFit = 'width'; this._quiet = 0; this.busy = false;
     this.sideOn = LS.get('side' + i, innerWidth > 900);
@@ -551,7 +552,7 @@ class Pane {
     if (t === this.t) this.drawMarks(t, i);
   }
   async renderThumb(t, i) {
-    const p = t.pages[i], v1 = this.vpOf(t, i, 1), vp = this.vpOf(t, i, 112 / v1.width), d = Math.min(2, window.devicePixelRatio || 1);
+    const p = t.pages[i], v1 = this.vpOf(t, i, 1), w = $('.tc', p.th).clientWidth || 112, vp = this.vpOf(t, i, w / v1.width), d = Math.min(2, window.devicePixelRatio || 1);
     const cv = document.createElement('canvas'); cv.width = Math.round(vp.width * d); cv.height = Math.round(vp.height * d);
     await p.proxy.render({ canvasContext: cv.getContext('2d', { alpha: false, willReadFrequently: !!(p.scan && SCAN.on) }), viewport: vp, transform: [d, 0, 0, d, 0, 0] }).promise;
     await sharpenIfScan(p, cv);
@@ -643,14 +644,25 @@ class Pane {
     return null;
   }
   onDown(e) {
-    if (e.button !== 0 || !this.doc) return;
+    if (!this.doc) return;
+    if (e.pointerType !== 'touch' && (e.button === 1 || (e.button === 0 && (S.mode === 'hand' || HAND.space)))) { this.startPan(e); return; }
+    if (e.button !== 0) return;
     this._down = { x: e.clientX, y: e.clientY };
     const pageEl = e.target.closest('.page');
     if (S.mode === 'area' && pageEl) { e.preventDefault(); this.dragArea(e, pageEl); return; }
     e.target.closest('.textLayer')?.classList.add('selecting');
   }
+  startPan(e) {   // 손 도구: 끄는 만큼 화면을 옮긴다 (함께 스크롤은 view의 scroll 이벤트로 그대로 따라감)
+    e.preventDefault(); this._down = null; hidePops(); if (HAND.space) HAND.used = true;
+    const v = this.view, x0 = e.clientX, y0 = e.clientY, sl = v.scrollLeft, st = v.scrollTop, R = document.documentElement;
+    try { v.setPointerCapture(e.pointerId); } catch { }
+    R.classList.add('panning');
+    const move = ev => { v.scrollLeft = sl - (ev.clientX - x0); v.scrollTop = st - (ev.clientY - y0); };
+    const up = () => { v.removeEventListener('pointermove', move); v.removeEventListener('pointerup', up); v.removeEventListener('pointercancel', up); R.classList.remove('panning'); };
+    v.addEventListener('pointermove', move); v.addEventListener('pointerup', up); v.addEventListener('pointercancel', up);
+  }
   onUp(e) {
-    if (!this.doc || S.mode === 'area' || !this._down || e.button !== 0) return;
+    if (!this.doc || S.mode === 'area' || S.mode === 'hand' || !this._down || e.button !== 0) return;
     const moved = Math.hypot(e.clientX - this._down.x, e.clientY - this._down.y); this._down = null;
     setTimeout(() => {
       const sel = getSelection();

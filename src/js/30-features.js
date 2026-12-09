@@ -11,7 +11,8 @@ const colorName = rgb => { let best = 0, bd = 1e9; COLORS.forEach((c, i) => { co
 const MAXP = 10;
 if (LS.get('pmode', null) === null) LS.set('pmode', LS.get('layoutDef', 0) >= 2);   // v1.12.0 특허 업무 모드: 이전 버전을 쓰던 사용자는 켠 채(화면 그대로), 처음 쓰는 사용자는 끈 채 시작
 if (LS.get('layoutDef', 0) < 2) { LS.set('layout', 'f'); LS.set('layoutDef', 2); }   // v1.5.1: '본원 고정 + 바꿔 보기' becomes the default once; the user's later choice is kept
-const S = { layout: LS.get('layout', 'f'), n: clamp(LS.get('npanes', 2), 1, MAXP), sizes: LS.get('sizes', null), sync: false, syncBase: [], color: LS.get('color', 0), kind: LS.get('kind', 'hl'), mode: null, night: LS.get('night', false), active: 0, dir: null, recent: [], overwrite: false, hlCur: null, selPane: null, jumpBoth: LS.get('jumpBoth', false), terms: LS.get('terms', []), termsOn: true, cmp: null, pmode: LS.get('pmode', false) };
+const S = { layout: LS.get('layout', 'f'), n: clamp(LS.get('npanes', 2), 1, MAXP), sizes: LS.get('sizes', null), sync: false, syncBase: [], color: LS.get('color', 0), kind: LS.get('kind', 'hl'), mode: null, night: LS.get('night', false), active: 0, dir: null, recent: [], overwrite: false, hlCur: null, selPane: null, jumpBoth: LS.get('jumpBoth', false), terms: LS.get('terms', []), termsOn: true, cmp: null, pmode: LS.get('pmode', false), sideW: clamp(+LS.get('sidew', 172) || 172, 110, 320), stripW: clamp(+LS.get('stripw', 148) || 148, 110, 320) };
+const HAND = { space: false, used: false, t: 0 };   // 손 도구: Space를 누르고 있는 동안 / 휠 버튼 / 손 도구 모드(M)에서 끌어 화면 옮기기
 const ENTRIES = new Map(); let KEYSEQ = 0;
 const keyOf = e => { if (!e.key) { e.key = 'e' + (++KEYSEQ); ENTRIES.set(e.key, e); } return e.key; };
 let panes = [];
