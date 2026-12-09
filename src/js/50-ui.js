@@ -497,6 +497,7 @@ function init() {
   $('#b-sides').onclick = toggleAllSides; updSidesBtn();
   $('#b-mtext').onclick = () => setMode(S.mode === 'text' ? null : 'text');
   $('#b-marea').onclick = () => setMode(S.mode === 'area' ? null : 'area');
+  $('#b-mhand').onclick = () => setMode(S.mode === 'hand' ? null : 'hand');
   $('#b-night').onclick = () => setNight(!S.night);
   $('#b-sharp').onclick = () => setSharp(!SCAN.on); setSharp(SCAN.on, true);
   $('#b-help').onclick = showHelp;
