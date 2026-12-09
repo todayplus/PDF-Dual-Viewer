@@ -85,7 +85,7 @@ function applyLayout() {
   }
   const tr = sz.map(v => `minmax(0,${v.toFixed(3)}fr)`).join(' 6px ');
   panes.forEach(P => { P.el.style.gridColumn = ''; P.el.classList.remove('fhide'); });
-  const fs = $('#fstrip'); fs.hidden = lay !== 'f' || N < 2;
+  const fs = $('#fstrip'); fs.hidden = lay !== 'f' || N < 2; $('#fsrz').hidden = fs.hidden;
   if (lay === 'h') { m.style.gridTemplateColumns = tr; m.style.gridTemplateRows = 'minmax(0,1fr)'; }
   else if (lay === 'v') { m.style.gridTemplateRows = tr; m.style.gridTemplateColumns = 'minmax(0,1fr)'; }
   else if (lay === 'g') {
@@ -94,9 +94,9 @@ function applyLayout() {
     if (rem) panes[N - 1].el.style.gridColumn = `span ${c - rem + 1}`;
   } else if (lay === 'f') {
     const F = focusPane(), z = fsizes();
-    m.style.gridTemplateColumns = `minmax(0,${z[0].toFixed(3)}fr) 6px minmax(0,${z[1].toFixed(3)}fr)` + (fs.hidden ? '' : ' 148px'); m.style.gridTemplateRows = 'minmax(0,1fr)';
+    m.style.gridTemplateColumns = `minmax(0,${z[0].toFixed(3)}fr) 6px minmax(0,${z[1].toFixed(3)}fr)` + (fs.hidden ? '' : ' var(--stripw,148px)'); m.style.gridTemplateRows = 'minmax(0,1fr)';
     panes.forEach(P => P.el.classList.toggle('fhide', P !== panes[0] && P !== F));
-    panes[0].el.style.gridColumn = '1'; F.el.style.gridColumn = '3'; const sp = $('.split', m); if (sp) sp.style.gridColumn = '2'; fs.style.gridColumn = '4';
+    panes[0].el.style.gridColumn = '1'; F.el.style.gridColumn = '3'; const sp = $('.split', m); if (sp) sp.style.gridColumn = '2'; fs.style.gridColumn = '4'; $('#fsrz').style.gridColumn = '4';
     renderStrip();
   } else { m.style.gridTemplateColumns = 'minmax(0,1fr)'; m.style.gridTemplateRows = 'minmax(0,1fr)'; }
   $$('[data-lay]').forEach(b => b.setAttribute('aria-pressed', b.dataset.lay === S.layout));
@@ -324,10 +324,10 @@ function renderStrip() {
   for (const P of list) if (P.t?.doc) stripImg(P, $(`.fs-img[data-k="${P.i}"]`, st));
 }
 async function stripImg(P, box) {
-  const t = P.t, i = t.cur, key = `${i}|${t.rot}`;
+  const t = P.t, i = t.cur, W = Math.max(60, S.stripW - 24), key = `${i}|${t.rot}|${W}`;
   let c = FS.img.get(t);
   if (!c || c.key !== key) {
-    const W = 124, d = Math.min(2, window.devicePixelRatio || 1), v1 = P.vpOf(t, i, 1), vp = P.vpOf(t, i, W / v1.width);
+    const d = Math.min(2, window.devicePixelRatio || 1), v1 = P.vpOf(t, i, 1), vp = P.vpOf(t, i, W / v1.width);
     const cv = document.createElement('canvas'); cv.width = Math.round(vp.width * d); cv.height = Math.round(vp.height * d);
     c = { key, cv }; FS.img.set(t, c);
     c.p = t.pages[i].proxy.render({ canvasContext: cv.getContext('2d', { alpha: false }), viewport: vp, transform: [d, 0, 0, d, 0, 0] }).promise.catch(() => { });
@@ -335,6 +335,43 @@ async function stripImg(P, box) {
   await c.p;
   if (FS.img.get(t) !== c || !box.isConnected) return;
   const out = document.createElement('canvas'); out.width = c.cv.width; out.height = c.cv.height; out.getContext('2d').drawImage(c.cv, 0, 0); box.replaceChildren(out);
+}
+/* ---------- 미리보기 패널·카드 목록 폭 (끌어서 조절, 두 번 누르면 기본, 모든 창 공통·기억) ---------- */
+function setSideW(w, done) {
+  S.sideW = clamp(Math.round(w), 110, 320); const R = document.documentElement;
+  R.style.setProperty('--sidew', S.sideW + 'px'); R.classList.toggle('side-narrow', S.sideW < 150);
+  if (done) { LS.set('sidew', S.sideW); for (const P of panes) { for (const t of P.tabs) for (const p of t.pages || []) p.thumbDone = false; P.schedule?.(); } }
+}
+function setStripW(w, done) {
+  S.stripW = clamp(Math.round(w), 110, 320); document.documentElement.style.setProperty('--stripw', S.stripW + 'px');
+  if (done) { LS.set('stripw', S.stripW); renderStrip(); }
+}
+function dragWidth(el, get, set, dir, def) {   // dir +1: the edge is on the right (wider when dragged right), -1: on the left
+  el.addEventListener('pointerdown', e => {
+    if (e.button !== 0) return; e.preventDefault(); e.stopPropagation(); el.setPointerCapture(e.pointerId);
+    const x0 = e.clientX, w0 = get(); document.documentElement.classList.add('rzing');
+    el.onpointermove = ev => set(w0 + dir * (ev.clientX - x0));
+    el.onpointerup = el.onpointercancel = () => { el.onpointermove = el.onpointerup = el.onpointercancel = null; document.documentElement.classList.remove('rzing'); set(get(), true); };
+  });
+  el.ondblclick = e => { e.stopPropagation(); set(def, true); };
+  el.onkeydown = e => { const d = { ArrowLeft: -10, ArrowRight: 10 }[e.key]; if (d) { e.preventDefault(); set(get() + dir * d, true); } };
+}
+function sideResizer(el) { if (el) dragWidth(el, () => S.sideW, setSideW, 1, 172); }
+function stripResizer(el) { if (el) dragWidth(el, () => S.stripW, setStripW, -1, 148); }
+/* ---------- 손 도구: 스페이스바를 누르고 있는 동안 (짧게 누르면 예전처럼 다음 화면) ---------- */
+function handKeys() {
+  const R = document.documentElement, end = () => { HAND.space = false; R.classList.remove('hand-space'); };
+  addEventListener('keydown', e => {
+    if (e.code !== 'Space' || e.ctrlKey || e.metaKey || e.altKey || typing(e) || $('#dlg').open || e.target.closest?.('button,a,select,[role="button"],[role="separator"]')) return;
+    e.preventDefault();
+    if (!HAND.space) { HAND.space = true; HAND.used = false; HAND.t = Date.now(); HAND.shift = e.shiftKey; R.classList.add('hand-space'); }
+  }, true);
+  addEventListener('keyup', e => {
+    if (e.code !== 'Space' || !HAND.space) return;
+    const tap = !HAND.used && Date.now() - HAND.t < 350; end();
+    const P = panes[S.active]; if (tap && P?.doc) P.view.scrollBy({ top: (HAND.shift ? -1 : 1) * P.view.clientHeight * 0.9, behavior: 'smooth' });
+  }, true);
+  addEventListener('blur', end);
 }
 function makeFSplit() {
   const sp = document.createElement('div'); sp.className = 'split'; sp.tabIndex = 0; sp.setAttribute('role', 'separator'); sp.title = '끌어서 두 창 폭 조절, 두 번 눌러 반반으로';
@@ -399,10 +436,10 @@ function toggleAllSides() {
 function resetSyncBase() { S.syncBase = panes.map(p => { if (!p.doc) return 0; const q = p.getPos(); return Math.round(q.i + q.f); }); }
 function setMode(m) {
   S.mode = m; const r = document.documentElement;
-  r.classList.toggle('mode-text', m === 'text'); r.classList.toggle('mode-area', m === 'area');
-  $('#b-mtext').setAttribute('aria-pressed', m === 'text'); $('#b-marea').setAttribute('aria-pressed', m === 'area');
+  r.classList.toggle('mode-text', m === 'text'); r.classList.toggle('mode-area', m === 'area'); r.classList.toggle('mode-hand', m === 'hand');
+  $('#b-mtext').setAttribute('aria-pressed', m === 'text'); $('#b-marea').setAttribute('aria-pressed', m === 'area'); $('#b-mhand').setAttribute('aria-pressed', m === 'hand');
   if (m === 'text') { const P = panes.find(p => { const s = getSelection(); return s && !s.isCollapsed && p.view.contains(s.anchorNode); }); if (P) P.hlFromSelection(S.color); }
-  if (m) toast(m === 'text' ? `바로 칠하기: 글자를 드래그하면 바로 ${KIND_NAME[S.kind]} 표시됩니다 (H로 끄기)` : '영역 모드: 페이지 위를 드래그해 사각형으로 칠합니다 (A로 끄기)', 3000);
+  if (m) toast(m === 'text' ? `바로 칠하기: 글자를 드래그하면 바로 ${KIND_NAME[S.kind]} 표시됩니다 (H로 끄기)` : m === 'hand' ? '손 도구: 문서를 끌어 화면을 옮깁니다 (M으로 끄기 · 스페이스바를 누른 채 끌어도 됩니다)' : '영역 모드: 페이지 위를 드래그해 사각형으로 칠합니다 (A로 끄기)', 3000);
 }
 function setColor(i) { S.color = i; LS.set('color', i); $$('#swatches .sw').forEach((b, k) => b.setAttribute('aria-checked', k === i)); }
 function setKind(k) { S.kind = k; LS.set('kind', k); $$('#kinds [data-k]').forEach(b => b.setAttribute('aria-pressed', b.dataset.k === k)); markKinds($('#selpop'), k); }
@@ -414,7 +451,7 @@ function toggleSync() {
 }
 function setNight(v) { S.night = v; LS.set('night', v); document.documentElement.classList.toggle('night', v); $('#b-night').setAttribute('aria-pressed', v); }
 /* the build reads this list for the manual's shortcut table: keep it a plain array literal */
-const HELP_ROWS = /*HELP*/[['Ctrl O', '파일 열기 (새 탭)'], ['Ctrl W / Ctrl Tab', '탭 닫기 / 다음 탭', 'app'], ['Ctrl P', '인쇄 — 문서·쪽 범위를 고른 뒤 인쇄 창에서 프린터(연결·네트워크) 선택, 하이라이트도 함께 인쇄'], ['탭 닫기 (위쪽 띠)', '열린 탭을 창별로 체크해 닫거나 모두 닫기 · 최근 닫은 탭을 골라 원래 창·보던 쪽으로 다시 열기'], ['Ctrl Shift T', '마지막으로 닫은 탭 다시 열기 (윈도우 앱)'], ['Ctrl S / Ctrl Shift S', '저장 / 다른 이름으로 저장'], ['Ctrl F', '검색 (선택한 글자로 바로 검색)'], ['G', '쪽·식별번호·청구항 입력칸으로 이동 (12 → 12쪽, 0012 → [0012], c3 → 청구항 3)'], ['Ctrl Z / Ctrl Y', '실행 취소 / 다시 실행'], ['Ctrl + / Ctrl − / Ctrl 0', '확대 / 축소 / 폭 맞춤 (Ctrl+휠도 가능)'], ['H', '바로 칠하기 켜기·끄기'], ['A', '영역(사각형) 표시'], ['D', '스캔 문서 선명하게 켜기·끄기 — 스캔(이미지)으로 된 쪽의 흐린 글자를 진하고 또렷하게 (위쪽 띠 오른쪽 반쪽 원 버튼, 글자로 된 PDF는 그대로)'], ['1 ~ 5', '선택한 글자를 해당 색으로 칠하기 (선택 없으면 색만 바꿈)'], ['S', '동기 스크롤 켜기·끄기'], ['N / P', '비교 중 다음 / 이전 바뀐 곳'], ['T / Shift T', '이 창의 미리보기 패널 열기·닫기 / 모든 창 한꺼번에 (위쪽 띠의 미리보기 버튼과 같음)'], ['[ / ]', '이전 창 / 다음 창으로 이동'], ['특허 도구 (위쪽 띠)', '구성요소 용어 색 표시 · 구성 번호로 대비표 · 식별번호·청구항 이동 — 도움말 창의 "특허 업무 모드"를 켜면 위쪽 띠에 펼쳐 보이고, 끄면 "특허 도구" 메뉴에 모아 둠'], ['창 추가 / 닫기', '위쪽 띠의 − 2창 + 로 최대 10개 (파일 여러 개를 한꺼번에 열면 창이 자동으로 늘어납니다)'], ['본원 고정 + 바꿔 보기', '배치 버튼 맨 오른쪽 — 1번 창은 왼쪽 고정, 오른쪽에 다른 창 하나, 나머지 창은 맨 오른쪽 미리보기 카드로 표시 (카드를 누르거나 [ / ] 키로 오른쪽 창 바꾸기, 카드를 위아래로 끌어 순서 바꾸기, 탐색기의 PDF를 카드 사이에 놓으면 새 창·카드 위에 놓으면 그 창의 탭으로 열기, 가운데 경계선을 끌어 폭 조절)'], ['창 순서 바꾸기', '창 머리의 번호·파일 이름을 끌어 다른 창의 앞(왼쪽·위)이나 뒤(오른쪽·아래)에 놓기 — 한 창 보기에서는 위쪽 띠의 창 번호를 끌기, 더보기 메뉴의 "창 순서 앞으로/뒤로"도 가능'], ['탭 옮기기', '탭을 끌어 순서를 바꾸거나, 다른 창에 놓아 그 창으로 옮기기 (Esc로 취소)'], ['← / →', '이전 쪽 / 다음 쪽'], ['Ctrl·Shift + 썸네일', '여러 쪽 골라 추출'], ['Delete', '고른 표시 지우기'], ['Esc', '팝업·검색·모드 닫기']]/*END*/;
+const HELP_ROWS = /*HELP*/[['Ctrl O', '파일 열기 (새 탭)'], ['Ctrl W / Ctrl Tab', '탭 닫기 / 다음 탭', 'app'], ['Ctrl P', '인쇄 — 문서·쪽 범위를 고른 뒤 인쇄 창에서 프린터(연결·네트워크) 선택, 하이라이트도 함께 인쇄'], ['탭 닫기 (위쪽 띠)', '열린 탭을 창별로 체크해 닫거나 모두 닫기 · 최근 닫은 탭을 골라 원래 창·보던 쪽으로 다시 열기'], ['Ctrl Shift T', '마지막으로 닫은 탭 다시 열기 (윈도우 앱)'], ['Ctrl S / Ctrl Shift S', '저장 / 다른 이름으로 저장'], ['Ctrl F', '검색 (선택한 글자로 바로 검색)'], ['G', '쪽·식별번호·청구항 입력칸으로 이동 (12 → 12쪽, 0012 → [0012], c3 → 청구항 3)'], ['Ctrl Z / Ctrl Y', '실행 취소 / 다시 실행'], ['Ctrl + / Ctrl − / Ctrl 0', '확대 / 축소 / 폭 맞춤 (Ctrl+휠도 가능)'], ['H', '바로 칠하기 켜기·끄기'], ['A', '영역(사각형) 표시'], ['M / 스페이스바 누른 채 끌기', '손 도구 켜기·끄기 / 누르는 동안만 손 도구 — 확대한 화면을 끌어 옮기기 (휠 버튼을 누른 채 끌어도 됨, 스페이스바를 짧게 누르면 다음 화면)'], ['D', '스캔 문서 선명하게 켜기·끄기 — 스캔(이미지)으로 된 쪽의 흐린 글자를 진하고 또렷하게 (위쪽 띠 오른쪽 반쪽 원 버튼, 글자로 된 PDF는 그대로)'], ['1 ~ 5', '선택한 글자를 해당 색으로 칠하기 (선택 없으면 색만 바꿈)'], ['S', '동기 스크롤 켜기·끄기'], ['N / P', '비교 중 다음 / 이전 바뀐 곳'], ['T / Shift T', '이 창의 미리보기 패널 열기·닫기 / 모든 창 한꺼번에 (위쪽 띠의 미리보기 버튼과 같음)'], ['미리보기·카드 목록 폭', '쪽 미리보기 패널의 오른쪽 경계, 오른쪽 카드 목록의 왼쪽 경계를 끌어 폭 조절 (두 번 누르면 기본 폭, 모든 창에 같게 적용·기억)'], ['[ / ]', '이전 창 / 다음 창으로 이동'], ['특허 도구 (위쪽 띠)', '구성요소 용어 색 표시 · 구성 번호로 대비표 · 식별번호·청구항 이동 — 도움말 창의 "특허 업무 모드"를 켜면 위쪽 띠에 펼쳐 보이고, 끄면 "특허 도구" 메뉴에 모아 둠'], ['창 추가 / 닫기', '위쪽 띠의 − 2창 + 로 최대 10개 (파일 여러 개를 한꺼번에 열면 창이 자동으로 늘어납니다)'], ['본원 고정 + 바꿔 보기', '배치 버튼 맨 오른쪽 — 1번 창은 왼쪽 고정, 오른쪽에 다른 창 하나, 나머지 창은 맨 오른쪽 미리보기 카드로 표시 (카드를 누르거나 [ / ] 키로 오른쪽 창 바꾸기, 카드를 위아래로 끌어 순서 바꾸기, 탐색기의 PDF를 카드 사이에 놓으면 새 창·카드 위에 놓으면 그 창의 탭으로 열기, 가운데 경계선을 끌어 폭 조절)'], ['창 순서 바꾸기', '창 머리의 번호·파일 이름을 끌어 다른 창의 앞(왼쪽·위)이나 뒤(오른쪽·아래)에 놓기 — 한 창 보기에서는 위쪽 띠의 창 번호를 끌기, 더보기 메뉴의 "창 순서 앞으로/뒤로"도 가능'], ['탭 옮기기', '탭을 끌어 순서를 바꾸거나, 다른 창에 놓아 그 창으로 옮기기 (Esc로 취소)'], ['← / →', '이전 쪽 / 다음 쪽'], ['Ctrl·Shift + 썸네일', '여러 쪽 골라 추출'], ['Delete', '고른 표시 지우기'], ['Esc', '팝업·검색·모드 닫기']]/*END*/;
 function openManual() {
   if (NATIVE?.openManual) { NATIVE.openManual(); return; }
   const w = window.PDV_MANUAL && window.open(window.PDV_MANUAL, '_blank');
@@ -443,7 +480,7 @@ function init() {
   const kinds = `<div class="kseg">${['hl', 'ul', 'so'].map(k => `<button data-k="${k}" title="${KIND_NAME[k]}" aria-label="${KIND_NAME[k]}">${icon('k' + k)}</button>`).join('')}</div>`;
   $('#selpop').innerHTML = `<div class="swr">${sw}${kinds}</div><div class="row2"><button class="btn sm" data-a="copy">${icon('copy')}복사</button><button class="btn sm" data-a="find">${icon('search')}다른 창에서 찾기</button><button class="btn sm" data-a="term">${icon('tag')}용어로 추가</button></div>`;
   $('#hlpop').innerHTML = `<div class="swr">${sw}${kinds}</div><p class="ptxt"></p><input class="lbl" placeholder="구성 번호 (예: 1, 1-2) — 대비표에서 짝짓기" data-ph-gen="구성 번호 (선택 — 특허 도구의 대비표용)" data-ph-pat="구성 번호 (예: 1, 1-2) — 대비표에서 짝짓기" aria-label="구성 번호"><textarea class="memo" rows="2" placeholder="메모 — PDF 주석 내용으로 함께 저장됩니다"></textarea><div class="row"><button class="btn sm" data-a="copy">${icon('copy')}텍스트 복사</button><button class="btn sm danger" data-a="del">${icon('trash')}삭제</button></div>`;
-  $('#panes').insertAdjacentHTML('beforeend', '<aside id="fstrip" hidden aria-label="다른 창 미리보기"></aside>'); S.fsz = LS.get('fsz', null);
+  $('#panes').insertAdjacentHTML('beforeend', '<aside id="fstrip" hidden aria-label="다른 창 미리보기"></aside><div id="fsrz" class="rz" role="separator" aria-orientation="vertical" aria-label="카드 목록 폭" tabindex="0" title="끌어서 카드 목록 폭 조절 · 두 번 누르면 기본 폭" hidden></div>'); setSideW(S.sideW); setStripW(S.stripW); stripResizer($('#fsrz')); S.fsz = LS.get('fsz', null);
   for (let k = 0; k < S.n; k++) panes.push(new Pane(k));
   setColor(S.color); setKind(S.kind); setNight(S.night); applyLayout(); setActive(0);
   $('#pcount').onclick = e => { const b = e.target.closest('[data-pc]'); if (!b) return; if (b.dataset.pc === '+') addPane(); else removePane(); };
@@ -479,6 +516,7 @@ function init() {
   initStripDrop();
   // phones/tablets cannot pick a whole folder in the browser: hide the folder buttons there
   if (!NATIVE && !window.showDirectoryPicker && isMobileUA()) document.documentElement.classList.add('nofolder');
+  handKeys();
   initPwa();
   const cb = $('#cmpbar');
   cb.onclick = e => { const a = e.target.closest('[data-c]')?.dataset.c; if (!a || !S.cmp) return; if (a === 'prev') gotoChange(S.cmp.idx - 1); else if (a === 'next') gotoChange(S.cmp.idx + 1); else if (a === 'list') changeList(); else if (a === 'mark') changesToHighlights(); else if (a === 'again') compareDialog(); else if (a === 'end') endCompare(); };
@@ -583,6 +621,7 @@ function onKey(e) {
   }
   if (k === 'h') setMode(S.mode === 'text' ? null : 'text');
   else if (k === 'a') setMode(S.mode === 'area' ? null : 'area');
+  else if (k === 'm') setMode(S.mode === 'hand' ? null : 'hand');
   else if (k === 'd') setSharp(!SCAN.on);
   else if (k === 's') toggleSync();
   else if (k === 't') { if (e.shiftKey) toggleAllSides(); else P.toggleSide(); }
