@@ -128,17 +128,34 @@ ipcMain.handle('scan-folder', async (e, dir) => {
   return { dir, name: path.basename(dir) || dir, files };
 });
 
-// mail attachments: save several into a folder (never over an existing file), or open one in the program Windows uses for it
-ipcMain.handle('save-into', async (e, dir, name, data) => {
+// mail: save the body PDF and attachments into a folder (never over an existing file; a file with the same content is
+// left as it is when opts.same), make one new sub folder ('이메일첨부파일') when opts.mkdir, or open a file in its own program
+ipcMain.handle('save-into', async (e, dir, name, data, opts = {}) => {
   const n = safeName(name);
   if (!n || !SAVE_OK.test(n)) throw new Error('이 형식은 저장할 수 없습니다');
+  if (opts.mkdir) {   // one level only, inside a folder that is already there
+    if (!(await fs.promises.stat(path.dirname(dir))).isDirectory()) throw new Error('폴더가 아닙니다');
+    await fs.promises.mkdir(dir).catch(er => { if (er.code !== 'EEXIST') throw er; });
+  }
   if (!(await fs.promises.stat(dir)).isDirectory()) throw new Error('폴더가 아닙니다');
-  const ext = path.extname(n), base = n.slice(0, n.length - ext.length);
+  const buf = Buffer.from(data), ext = path.extname(n), base = n.slice(0, n.length - ext.length);
   let p = path.join(dir, n);
-  for (let k = 2; k < 1000 && fs.existsSync(p); k++) p = path.join(dir, `${base} (${k})${ext}`);
-  await fs.promises.writeFile(p, Buffer.from(data), { flag: 'wx' });
-  lastDir = dir;
-  return p;
+  for (let k = 2; ; k++) {
+    let st = null; try { st = await fs.promises.stat(p); } catch { }
+    if (!st) break;
+    if (opts.same && st.isFile() && st.size === buf.length && (await fs.promises.readFile(p)).equals(buf)) { lastDir = path.dirname(p); return { path: p, same: true }; }
+    if (k >= 1000) throw new Error('같은 이름의 파일이 너무 많습니다');
+    p = path.join(dir, `${base} (${k})${ext}`);
+  }
+  await fs.promises.writeFile(p, buf, { flag: 'wx' });
+  lastDir = path.dirname(p);
+  return { path: p, same: false };
+});
+ipcMain.handle('show-folder', async (e, dir) => {
+  if (!(await fs.promises.stat(dir)).isDirectory()) throw new Error('폴더가 아닙니다');
+  const err = await shell.openPath(dir);
+  if (err) throw new Error(err);
+  return true;
 });
 const tempRoot = () => path.join(app.getPath('temp'), 'PDFDualViewer');
 ipcMain.handle('open-temp', async (e, name, data) => {

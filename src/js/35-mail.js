@@ -82,7 +82,116 @@ function attEntry(M, a) {
   if (a.entry) return a.entry;
   if (a.kind === 'mail') return a.entry = { name: isMailName(a.name) ? a.name : a.name + '.eml', bytes: a.bytes, path: '', nested: `${M.key}#${a.i}`, norecent: true };
   const name = a.kind === 'pdf' && /\.pdf$/i.test(a.name) ? a.name : a.name + '.pdf';
-  return a.entry = { name, make: () => attachmentPdf(a, { title: a.name, date: M.dateObj }), mkey: `${M.key}#${a.i}`, mailId: M.id, att: a.i, kind: a.kind, prev: a.mode === 'prev', norecent: true, loadMsg: a.mode === 'prev' ? `${a.label} 미리보기 만드는 중…` : a.kind === 'img' ? '그림을 PDF로 바꾸는 중…' : '첨부 여는 중…' };
+  return a.entry = { ...(a.kind === 'pdf' && a.saved ? a.saved : {}), name, make: () => attachmentPdf(a, { title: a.name, date: M.dateObj }), mkey: `${M.key}#${a.i}`, mailId: M.id, att: a.i, kind: a.kind, prev: a.mode === 'prev', norecent: true, loadMsg: a.mode === 'prev' ? `${a.label} 미리보기 만드는 중…` : a.kind === 'img' ? '그림을 PDF로 바꾸는 중…' : '첨부 여는 중…' };
+}
+
+/* ---------- 메일 옆에 저장: 본문 PDF는 메일과 같은 폴더에, 첨부는 그 안의 '이메일첨부파일' 폴더에 ----------
+   Opening the same mail again does not make copies: the body PDF is recognised by its file ID (made from the mail itself,
+   kept when marks are saved into it) and an attachment already there with the same content is left as it is.
+   A file of the same name with other content is kept, and the new one gets ' (2)'. */
+const ATT_DIR = '이메일첨부파일';
+const MAIL_DIRS = [];   // web: folders picked for saving in this session
+function pdfIdOf(u8) {
+  const s = new TextDecoder('latin1').decode(u8.subarray(Math.max(0, u8.length - 65536)));
+  const m = [...s.matchAll(/\/ID\s*\[\s*<([0-9A-Fa-f]+)>/g)].pop();
+  return m ? m[1].toUpperCase() : '';
+}
+const attFileName = a => extOf(a.name) ? a.name : a.name + (extFor(a.mime) || '.dat');
+function nativeFolder(file) {   // Windows app: the folder of the mail's path
+  const i = Math.max(file.lastIndexOf('\\'), file.lastIndexOf('/')); if (i <= 0) return null;
+  const dir = file.slice(0, i), sep = file[i], join = (...p) => p.join(sep);
+  return {
+    where: dir, label: baseName(dir) || dir,
+    read: async n => { try { return new Uint8Array(await NATIVE.read(join(dir, n))); } catch { return null; } },
+    ref: async n => ({ native: join(dir, n) }),
+    save: async (n, bytes, sub) => { const r = await NATIVE.saveInto(sub ? join(dir, sub) : dir, n, bytes, { mkdir: !!sub, same: true }); return { ref: { native: r.path }, name: baseName(r.path), same: !!r.same }; },
+    show: NATIVE.showFolder ? s => NATIVE.showFolder(s ? join(dir, s) : dir) : null,
+  };
+}
+async function webSaveUnique(dh, name, bytes) {
+  const dot = name.lastIndexOf('.'), base = dot > 0 ? name.slice(0, dot) : name, ext = dot > 0 ? name.slice(dot) : '';
+  for (let k = 1; k < 1000; k++) {
+    const n = k === 1 ? name : `${base} (${k})${ext}`;
+    let fh = null;
+    try { fh = await dh.getFileHandle(n); } catch (er) { if (er.name === 'TypeMismatchError') continue; if (er.name !== 'NotFoundError') throw er; }
+    if (fh) {
+      const f = await fh.getFile();
+      if (f.size === bytes.length) { const b = new Uint8Array(await f.arrayBuffer()); let same = true; for (let i = 0; i < b.length; i++) if (b[i] !== bytes[i]) { same = false; break; } if (same) return { handle: fh, name: n, same: true }; }
+      continue;
+    }
+    fh = await dh.getFileHandle(n, { create: true });
+    const w = await fh.createWritable(); await w.write(bytes); await w.close();
+    return { handle: fh, name: n, same: false };
+  }
+  throw new Error('같은 이름의 파일이 너무 많습니다');
+}
+function webFolder(dh) {   // browser: a folder handle with write permission
+  return {
+    where: dh.name, label: dh.name,
+    read: async n => { try { return new Uint8Array(await (await (await dh.getFileHandle(n)).getFile()).arrayBuffer()); } catch { return null; } },
+    ref: async n => ({ handle: await dh.getFileHandle(n) }),
+    save: async (n, bytes, sub) => { const d = sub ? await dh.getDirectoryHandle(sub, { create: true }) : dh; const r = await webSaveUnique(d, safeFileName(n) || 'file.dat', bytes); return { ref: { handle: r.handle }, name: r.name, same: r.same }; },
+    show: null,
+  };
+}
+const canWrite = async dh => { try { return (await dh.queryPermission({ mode: 'readwrite' })) === 'granted'; } catch { return false; } };
+/* the folder the mail sits in: a path in the Windows app; in the browser a folder handle that holds the file (from 폴더 열기 or an earlier pick) */
+async function mailFolder(e) {
+  if (e.native) return NATIVE?.saveInto ? nativeFolder(e.native) : null;
+  if (!window.showDirectoryPicker) return null;
+  if (e.handle) for (const dh of [...MAIL_DIRS, S.dir?.src].filter(d => d?.resolve)) {
+    try {
+      const parts = await dh.resolve(e.handle); if (!parts) continue;
+      let d = dh; for (const p of parts.slice(0, -1)) d = await d.getDirectoryHandle(p);
+      return await canWrite(d) ? webFolder(d) : { ask: 'perm', dh: d };
+    } catch { }
+  }
+  return { ask: 'pick' };
+}
+async function askMailFolder(e, need) {
+  const perm = need.ask === 'perm';
+  const v = await dialog({
+    title: '메일 PDF·첨부 저장',
+    html: perm ? `<p><b>${esc(e.name)}</b>의 본문 PDF를 이 메일이 있는 <b>${esc(need.dh.name)}</b> 폴더에, 첨부를 그 안의 ‘${ATT_DIR}’ 폴더에 저장하려면 쓰기 허용이 필요합니다.</p>`
+      : `<p><b>${esc(e.name)}</b>의 본문 PDF와 첨부를 저장할 폴더(이 메일이 있는 폴더)를 골라 주세요. 본문 PDF는 그 폴더에, 첨부는 그 안의 ‘${ATT_DIR}’ 폴더에 저장됩니다.</p><p class="tip">브라우저는 끌어다 놓은 파일이 어느 폴더에 있는지 알려 주지 않아 처음 한 번은 직접 골라야 합니다. 같은 폴더의 다른 메일은 다시 묻지 않습니다. 윈도우 앱에서는 묻지 않고 바로 저장됩니다.</p>`,
+    buttons: [{ label: '이번엔 저장 안 함', value: null }, { label: perm ? '저장 허용' : '폴더 고르기', value: true, primary: true }],
+  });
+  if (!v) return null;
+  try {
+    if (perm) return (await need.dh.requestPermission({ mode: 'readwrite' })) === 'granted' ? webFolder(need.dh) : null;
+    const dh = await showDirectoryPicker({ id: 'pdv-mail', mode: 'readwrite' });
+    MAIL_DIRS.unshift(dh);
+    const parts = e.handle ? await dh.resolve(e.handle).catch(() => null) : null;   // the mail may sit in a sub folder of the picked one
+    let d = dh; if (parts?.length > 1) for (const p of parts.slice(0, -1)) d = await d.getDirectoryHandle(p);
+    return webFolder(d);
+  } catch (er) { if (er?.name !== 'AbortError') toast('그 폴더에 저장할 수 없습니다: ' + (er?.message || er), 4500); return null; }
+}
+async function mailAutoSave(M, F, P) {
+  const res = { F, pdf: '', reused: false, saved: 0, same: 0, failed: [] };
+  try {
+    const pdfName = (safeFileName(M.src.name.replace(/\.eml$/i, '')) || '메일') + '.pdf';
+    const old = await F.read(pdfName);
+    if (old && pdfIdOf(old) === M.hash) { Object.assign(M.body, await F.ref(pdfName), { name: pdfName, bytes: old }); res.pdf = pdfName; res.reused = true; }   // made before (maybe with marks saved in it)
+    else {
+      P.showLoad('메일 본문을 PDF로 만드는 중…');
+      const bytes = M.body.bytes || await M.body.make(), r = await F.save(pdfName, bytes);
+      Object.assign(M.body, r.ref, { name: r.name, bytes }); res.pdf = r.name; res.reused = r.same;
+    }
+  } catch (er) { console.warn(er); res.failed.push('본문 PDF'); }
+  if (M.atts.length) P.showLoad(`첨부 ${M.atts.length}개를 ‘${ATT_DIR}’ 폴더에 저장하는 중…`);
+  for (const a of M.atts) {
+    try { const r = await F.save(attFileName(a), a.bytes, ATT_DIR); a.saved = r.ref; r.same ? res.same++ : res.saved++; }
+    catch (er) { console.warn(er); res.failed.push(a.name); }
+  }
+  return M.folder = res;
+}
+function savedText(r) {
+  if (!r) return '';
+  const parts = [];
+  if (r.pdf) parts.push(`${r.pdf}${r.reused ? '(이미 있음)' : ''}`);
+  const n = r.saved + r.same;
+  if (n) parts.push(`첨부 ${n}개 → ‘${ATT_DIR}’${r.same ? `(${r.same}개는 이미 있음)` : ''}`);
+  return (parts.length ? `‘${r.F.label}’ 폴더에 저장: ${parts.join(', ')}` : '') + (r.failed.length ? ` · 저장 못 함 ${r.failed.length}개(${r.failed.slice(0, 2).join(', ')}${r.failed.length > 2 ? ' 등' : ''})` : '');
 }
 
 /* an .eml from a file, the folder list, a drop or another mail's attachments */
@@ -98,15 +207,23 @@ async function openMailEntry(P, e) {
   } catch (err) { P.hideLoad(); toast('메일을 열 수 없습니다: ' + (err?.message || err), 5000); return null; }
   P.hideLoad();
   if (!e.nested) addRecent(e);
+  let saved = null;
+  if (!e.nested && LS.get('mailSave', true)) {   // 메일 옆에 본문 PDF, '이메일첨부파일' 폴더에 첨부
+    let F = await mailFolder(e);
+    if (F?.ask) F = await askMailFolder(e, F);
+    if (F) { try { saved = await mailAutoSave(M, F, P); } finally { P.hideLoad(); } }
+  }
   const t = await P.open(M.body);
-  if (!t) return null;
+  if (!t) { if (saved) toast(savedText(saved), 6000); return null; }
   const auto = M.atts.filter(a => a.mode === 'auto' && !a.small);
-  if (auto.length) await openAtts(M, auto, P);
-  else if (M.atts.length) toast(`첨부 ${M.atts.length}개 — 메일 위 알림 줄의 ‘첨부 목록’에서 골라 열 수 있습니다`, 4500);
+  const opened = auto.length ? await openAtts(M, auto, P, true) : 0;
+  const rest = M.atts.length - opened;
+  const msg = [savedText(saved), opened ? `첨부 ${opened}개를 카드로 열었습니다` : '', rest ? (opened ? '나머지 첨부는 메일 위 ‘첨부 목록’에서' : `첨부 ${rest}개 — 메일 위 ‘첨부 목록’에서 골라 열 수 있습니다`) : ''].filter(Boolean).join(' · ');
+  if (msg) toast(msg, saved ? 7000 : 4500);
   return t;
 }
 /* attachments → empty panes first, then new panes (cards in the '본원 고정 + 바꿔 보기' layout); when all 10 panes are used, tabs in the last one */
-async function openAtts(M, list, P = findMailTab(M.key + '#body')?.P) {
+async function openAtts(M, list, P = findMailTab(M.key + '#body')?.P, quiet = false) {
   const rest = []; let first = null;
   for (const a of list) {
     if (a.mode === 'none' || attOpen(M, a)) continue;
@@ -117,16 +234,19 @@ async function openAtts(M, list, P = findMailTab(M.key + '#body')?.P) {
   else if (first) { showRight(first); setActive(first.i); }
   panes.forEach(p => p.showNotice());
   const n = list.filter(a => attOpen(M, a)).length;
-  if (n) toast(`첨부 ${n}개를 카드로 열었습니다${M.atts.length > n ? ` · 나머지는 메일 위 ‘첨부 목록’에서` : ''}`, 3500);
+  if (n && !quiet) toast(`첨부 ${n}개를 카드로 열었습니다${M.atts.length > n ? ` · 나머지는 메일 위 ‘첨부 목록’에서` : ''}`, 3500);
+  return n;
 }
 
 function mailNotice(P, t) {
   const M = MAILS.get(t.entry.mailId); if (!M) return false;
   let html;
   if (t.entry.mkey === M.key + '#body') {
-    if (!M.atts.length && !M.blocked) return false;
     const open = M.atts.filter(a => attOpen(M, a)).length;
-    html = `${icon('clip')}<span>${M.atts.length ? `첨부 ${M.atts.length}개${open ? ` · ${open}개는 카드로 열림` : ''}` : ''}${M.blocked ? `${M.atts.length ? ' · ' : ''}외부 이미지 ${M.blocked}개 표시 안 함` : ''}</span>`
+    const fd = M.folder, keep = fd && (fd.pdf || fd.saved + fd.same) ? `${M.atts.length || M.blocked ? ' · ' : ''}${fd.saved + fd.same ? `‘${ATT_DIR}’ 폴더에 저장됨` : '본문 PDF를 메일 옆에 저장함'}` : '';
+    if (!M.atts.length && !M.blocked && !keep) return false;
+    html = `${icon('clip')}<span>${M.atts.length ? `첨부 ${M.atts.length}개${open ? ` · ${open}개는 카드로 열림` : ''}` : ''}${M.blocked ? `${M.atts.length ? ' · ' : ''}외부 이미지 ${M.blocked}개 표시 안 함` : ''}${keep}</span>`
+      + (fd?.F.show ? `<button class="btn sm" data-n="mdir" title="${esc(fd.F.where)}">${fd.saved + fd.same ? '첨부 폴더' : '폴더'} 열기</button>` : '')
       + (M.atts.length ? '<button class="btn sm" data-n="matt">첨부 목록</button>' : '');
   } else {
     const a = M.atts.find(x => x.i === t.entry.att); if (!a || a.mode !== 'prev') return false;
@@ -140,6 +260,7 @@ function mailNotice(P, t) {
 function mailAct(P, n) {
   const e = P.t?.entry, M = MAILS.get(e?.mailId); if (!M) return;
   if (n === 'matt') { attDialog(M); return; }
+  if (n === 'mdir') { const fd = M.folder; fd?.F.show?.(fd.saved + fd.same ? ATT_DIR : '').catch(er => toast('폴더를 열지 못했습니다: ' + (er?.message || er), 4000)); return; }
   const a = M.atts.find(x => x.i === e.att); if (!a) return;
   if (n === 'mopen') openWithApp(a); else if (n === 'msave') saveAtt(a);
 }
@@ -185,7 +306,7 @@ async function attDialog(M) {
   }).join('');
   const v = await dialog({
     title: `메일 첨부 ${M.atts.length}개`, wide: true,
-    html: `<p class="ma-sub">${esc(M.subject || M.src.name)}</p><div class="ma-list">${rows}</div><p class="ma-tip">체크한 첨부를 새 창(카드)으로 엽니다. PDF·그림은 원본 그대로, 한글(hwpx)·워드·파워포인트·엑셀·텍스트는 글·표·그림 위주의 미리보기입니다. 구형 hwp·doc·ppt·xls와 압축 파일은 저장해서 원본 프로그램으로 여세요.</p>`,
+    html: `<p class="ma-sub">${esc(M.subject || M.src.name)}</p><div class="ma-list">${rows}</div>${M.folder?.saved + M.folder?.same ? `<p class="ma-tip"><b>저장 위치</b> — ${esc(M.folder.F.where)} 안의 ‘${ATT_DIR}’ 폴더에 이미 저장되어 있습니다.</p>` : ''}<p class="ma-tip">체크한 첨부를 새 창(카드)으로 엽니다. PDF·그림은 원본 그대로, 한글(hwpx)·워드·파워포인트·엑셀·텍스트는 글·표·그림 위주의 미리보기입니다. 구형 hwp·doc·ppt·xls와 압축 파일은 저장해서 원본 프로그램으로 여세요.</p>`,
     buttons: [{ label: '닫기', value: null }, { label: '모두 저장', value: 'all' }, { label: '선택한 첨부 열기', value: 'open', primary: true }],
     onOpen: d => { $('.dlg-b', d).onclick = e => { const b = e.target.closest('[data-ma]'); if (!b) return; const a = M.atts.find(x => x.i === +b.dataset.ai); if (!a) return; if (b.dataset.ma === 'save') saveAtt(a); else openWithApp(a); }; },
   });
