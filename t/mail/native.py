@@ -17,7 +17,7 @@ async def main():
       write: async (p, d) => { __log.push(['write', p, d.length]); return true; },
       openDialog: async () => ['C:\\\\메일\\\\EML'], saveDialog: async (n, f) => { __log.push(['saveDialog', n, JSON.stringify(f)]); return 'C:\\\\저장\\\\' + n; },
       pickFolder: async () => 'C:\\\\첨부', scanFolder: async () => null, pathOf: () => '',
-      saveInto: async (dir, name, d) => { __log.push(['saveInto', dir, name, d.length]); return dir + '\\\\' + name; },
+      saveInto: async (dir, name, d) => { __log.push(['saveInto', dir, name, d.length]); return { path: dir + '\\\\' + name, same: false }; },
       openWith: async (name, d) => { __log.push(['openWith', name, d.length]); return true; },
     };'''.replace('B64', b64).replace('EML', EML)
     async with async_playwright() as p:
