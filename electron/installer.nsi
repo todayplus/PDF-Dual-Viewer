@@ -10,6 +10,7 @@ Unicode true
 !endif
 !define EXE "PDFDualViewer.exe"
 !define PROGID "PDFDualViewer.pdf"
+!define PROGID_EML "PDFDualViewer.eml"
 !define SRC "release\win-unpacked"
 !define UNINST "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APPID}"
 
@@ -28,7 +29,7 @@ ShowUninstDetails nevershow
 !define MUI_UNICON "build\icon.ico"
 !define MUI_ABORTWARNING
 !define MUI_WELCOMEPAGE_TITLE "${APPNAME} 설치"
-!define MUI_WELCOMEPAGE_TEXT "두 PDF를 나란히 보며 형광펜·비교·대비표를 만드는 PC용 뷰어입니다.$\r$\n$\r$\n관리자 권한 없이 이 사용자 계정에만 설치되며, PDF 파일의 '연결 프로그램'에 ${APPNAME}가 추가됩니다.$\r$\n$\r$\n다음을 눌러 계속하세요."
+!define MUI_WELCOMEPAGE_TEXT "두 PDF를 나란히 보며 형광펜·비교·대비표를 만드는 PC용 뷰어입니다.$\r$\n$\r$\n관리자 권한 없이 이 사용자 계정에만 설치되며, PDF와 메일(eml) 파일의 '연결 프로그램'에 ${APPNAME}가 추가됩니다.$\r$\n$\r$\n다음을 눌러 계속하세요."
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${EXE}"
 !define MUI_FINISHPAGE_RUN_TEXT "${APPNAME} 실행"
 !define MUI_FINISHPAGE_SHOWREADME ""
@@ -101,14 +102,24 @@ Section "Install"
   WriteRegStr HKCU "Software\Classes\${PROGID}\shell\open" "FriendlyAppName" "${APPNAME}"
   WriteRegStr HKCU "Software\Classes\${PROGID}\shell\open\command" "" '"$INSTDIR\${EXE}" "%1"'
   WriteRegStr HKCU "Software\Classes\.pdf\OpenWithProgids" "${PROGID}" ""
+  ; mail (.eml): only listed under "연결 프로그램" — the mail program stays the default
+  WriteRegStr HKCU "Software\Classes\${PROGID_EML}" "" "메일 (eml)"
+  WriteRegStr HKCU "Software\Classes\${PROGID_EML}" "FriendlyTypeName" "메일 (eml)"
+  WriteRegStr HKCU "Software\Classes\${PROGID_EML}\DefaultIcon" "" "$INSTDIR\${EXE},0"
+  WriteRegStr HKCU "Software\Classes\${PROGID_EML}\shell" "" "open"
+  WriteRegStr HKCU "Software\Classes\${PROGID_EML}\shell\open" "FriendlyAppName" "${APPNAME}"
+  WriteRegStr HKCU "Software\Classes\${PROGID_EML}\shell\open\command" "" '"$INSTDIR\${EXE}" "%1"'
+  WriteRegStr HKCU "Software\Classes\.eml\OpenWithProgids" "${PROGID_EML}" ""
   WriteRegStr HKCU "Software\Classes\Applications\${EXE}" "FriendlyAppName" "${APPNAME}"
   WriteRegStr HKCU "Software\Classes\Applications\${EXE}\DefaultIcon" "" "$INSTDIR\${EXE},0"
   WriteRegStr HKCU "Software\Classes\Applications\${EXE}\shell\open\command" "" '"$INSTDIR\${EXE}" "%1"'
   WriteRegStr HKCU "Software\Classes\Applications\${EXE}\SupportedTypes" ".pdf" ""
+  WriteRegStr HKCU "Software\Classes\Applications\${EXE}\SupportedTypes" ".eml" ""
   WriteRegStr HKCU "Software\${APPID}\Capabilities" "ApplicationName" "${APPNAME}"
-  WriteRegStr HKCU "Software\${APPID}\Capabilities" "ApplicationDescription" "두 PDF를 나란히 보며 형광펜·비교·대비표를 만드는 뷰어"
+  WriteRegStr HKCU "Software\${APPID}\Capabilities" "ApplicationDescription" "두 PDF를 나란히 보며 형광펜·비교·대비표를 만드는 뷰어 (메일 eml·첨부도 열기)"
   WriteRegStr HKCU "Software\${APPID}\Capabilities" "ApplicationIcon" "$INSTDIR\${EXE},0"
   WriteRegStr HKCU "Software\${APPID}\Capabilities\FileAssociations" ".pdf" "${PROGID}"
+  WriteRegStr HKCU "Software\${APPID}\Capabilities\FileAssociations" ".eml" "${PROGID_EML}"
   WriteRegStr HKCU "Software\RegisteredApplications" "${APPNAME}" "Software\${APPID}\Capabilities"
   WriteRegStr HKCU "Software\${APPID}" "InstallDir" "$INSTDIR"
 
@@ -134,6 +145,8 @@ Section "Uninstall"
   RMDir /r "$INSTDIR"
   DeleteRegKey HKCU "Software\Classes\${PROGID}"
   DeleteRegValue HKCU "Software\Classes\.pdf\OpenWithProgids" "${PROGID}"
+  DeleteRegKey HKCU "Software\Classes\${PROGID_EML}"
+  DeleteRegValue HKCU "Software\Classes\.eml\OpenWithProgids" "${PROGID_EML}"
   DeleteRegKey HKCU "Software\Classes\Applications\${EXE}"
   DeleteRegValue HKCU "Software\RegisteredApplications" "${APPNAME}"
   DeleteRegKey HKCU "Software\${APPID}"

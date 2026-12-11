@@ -35,7 +35,7 @@
   {
    "name": "pako",
    "pkg": "pako",
-   "in": "pdf-lib",
+   "in": "pdf-lib, JSZip, UTIF.js",
    "url": "https://github.com/nodeca/pako"
   },
   {
@@ -49,6 +49,32 @@
    "name": "diff-match-patch",
    "pkg": "diff-match-patch",
    "url": "https://github.com/JackuB/diff-match-patch"
+  },
+  {
+   "name": "postal-mime",
+   "pkg": "postal-mime",
+   "url": "https://github.com/postalsys/postal-mime",
+   "note": "메일(.eml) 읽기"
+  },
+  {
+   "name": "JSZip",
+   "pkg": "jszip",
+   "file": "pkg:LICENSE.markdown",
+   "license": "MIT (MIT 또는 GPL-3.0 중 MIT를 선택해 사용)",
+   "url": "https://github.com/Stuk/jszip",
+   "note": "docx·hwpx·pptx·xlsx 첨부 미리보기"
+  },
+  {
+   "name": "docx-preview",
+   "pkg": "docx-preview",
+   "url": "https://github.com/VolodymyrBaydalka/docxjs",
+   "note": "워드(docx) 첨부 미리보기"
+  },
+  {
+   "name": "UTIF.js",
+   "pkg": "utif",
+   "url": "https://github.com/photopea/UTIF.js",
+   "note": "TIFF 그림(특허 도면 등) 읽기"
   },
   {
    "name": "Tesseract.js",

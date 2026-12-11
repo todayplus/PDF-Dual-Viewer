@@ -40,6 +40,7 @@ kbd{font:13px/1.2 var(--f);color:var(--mute);border:1px solid var(--line);border
 <symbol id="i-print" viewBox="0 0 24 24"><path d="M7 9V4h10v5"/><rect x="3.5" y="9" width="17" height="8" rx="1.5"/><path d="M7 14h10v6H7z"/><path d="M17 12h.5"/></symbol>
 <symbol id="i-save" viewBox="0 0 24 24"><path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h7V4M8 20v-6h8v6"/></symbol>
 <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18.5" cy="12" r="1.2"/></symbol>
+<symbol id="i-clip" viewBox="0 0 24 24"><path d="M20 11.3l-7.9 7.9a5 5 0 0 1-7.1-7.1l8.3-8.3a3.3 3.3 0 0 1 4.7 4.7l-8.2 8.2a1.7 1.7 0 0 1-2.4-2.4l7.5-7.5"/></symbol>
 <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></symbol>
 <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 6.5h6l2 2.2h10V19H3z"/></symbol>
 <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
@@ -163,7 +164,10 @@ kbd{font:13px/1.2 var(--f);color:var(--mute);border:1px solid var(--line);border
 .fs-c:hover{border-color:var(--pink)}
 .fs-c.on{border-color:var(--pink);background:color-mix(in srgb,var(--pink) 9%,var(--chrome));box-shadow:0 0 0 2px rgb(255 46 126/.18)}
 .fs-c.dtgt{box-shadow:inset 0 0 0 2px var(--pink)}
-.fs-top{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--mute)}
+.fs-top{display:flex;align-items:center;flex-wrap:wrap;gap:4px 5px;font-size:11px;color:var(--mute)}
+.fs-kind{display:inline-block;flex:none;padding:0 5px;border-radius:4px;background:#5b6b78;color:#fff;font-size:10px;font-weight:700;line-height:16px;letter-spacing:.02em;white-space:nowrap}
+.fs-kind.k-mail{background:#1f6fb2}.fs-kind.k-pdf{background:#c43d3d}.fs-kind.k-img{background:#2c8f63}.fs-kind.k-hwp{background:#1f8fbf}.fs-kind.k-doc{background:#2b5fb3}.fs-kind.k-ppt{background:#c75a1d}.fs-kind.k-xls{background:#20784a}.fs-kind.k-txt,.fs-kind.k-html{background:#6a5acd}.fs-kind.k-none{background:#8a96a3}
+.fs-prev{flex:none;padding:0 4px;border:1px solid #e9c76f;border-radius:4px;background:#fff4d4;color:#7a5200;font-size:10px;font-weight:700;line-height:14px;white-space:nowrap}
 .fs-now{color:var(--pink);font-weight:700}.fs-tabs{margin-left:auto}
 .fs-img{display:grid;place-items:center;min-height:70px;background:#fff;border:1px solid var(--line);border-radius:4px;overflow:hidden;color:var(--mute)}
 .fs-img canvas{display:block;width:100%;height:auto}
@@ -317,6 +321,17 @@ button.fs-add:hover,#fstrip.fdrag .fs-add{border-color:var(--pink);color:var(--i
 .tx:hover,.tadd:hover{background:var(--hover)}.tadd{align-self:center;margin-left:2px}
 .notice{display:flex;align-items:center;gap:8px;padding:6px 10px;background:color-mix(in srgb,#ffe14d 22%,var(--chrome));border-bottom:1px solid var(--line);font-size:13px}
 .notice span{flex:1}
+.ma-sub{margin:0 0 8px;color:var(--mute);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ma-list{display:flex;flex-direction:column;gap:2px;max-height:min(52vh,460px);overflow:auto;padding:4px;border:1px solid var(--line);border-radius:8px}
+.ma-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:8px;padding:5px 6px;border-radius:6px}
+.ma-row:hover{background:color-mix(in srgb,var(--pink) 6%,transparent)}
+.ma-row label{display:flex;align-items:center;gap:7px;min-width:0;cursor:pointer}
+.ma-row.off label{cursor:default;opacity:.7}
+.ma-nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.ma-meta{font-size:12px;color:var(--mute);white-space:nowrap}
+.ma-act{display:flex;gap:4px}
+.ma-tip{margin:8px 0 0;font-size:12px;line-height:1.5;color:var(--mute)}
+@media (max-width:640px){.ma-row{grid-template-columns:minmax(0,1fr) auto}.ma-meta{grid-column:1/-1;order:3;white-space:normal}}
 .thbar{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:4px;padding:6px;background:var(--side);border-bottom:1px solid var(--line);font-size:13px}.thbar span{flex:1;font-weight:600}
 .th.sel .tc{outline-color:var(--pink);outline-style:dashed}.th.sel .tn{color:var(--pink);font-weight:600}
 .toc .tocopt{padding:8px 10px}
@@ -453,7 +468,7 @@ body:not(.pmode) .pm-only,body.pmode .gm-only{display:none!important}
 <dialog id="dlg"></dialog>
 <div id="printroot" aria-hidden="true"></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<input type="file" id="fileIn" accept="application/pdf,.pdf" multiple hidden>
+<input type="file" id="fileIn" accept="application/pdf,.pdf,message/rfc822,.eml" multiple hidden>
 <input type="file" id="dirIn" webkitdirectory multiple hidden>
 <!--LIBS-->
 <script type="module">

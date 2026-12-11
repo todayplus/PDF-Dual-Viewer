@@ -18,13 +18,13 @@
     { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
   "file_handlers": [
-    { "action": "./", "accept": { "application/pdf": [".pdf"] } }
+    { "action": "./", "accept": { "application/pdf": [".pdf"], "message/rfc822": [".eml"] } }
   ],
   "launch_handler": { "client_mode": ["focus-existing", "auto"] },
   "share_target": {
     "action": "./share",
     "method": "POST",
     "enctype": "multipart/form-data",
-    "params": { "title": "title", "files": [{ "name": "pdf", "accept": ["application/pdf", ".pdf"] }] }
+    "params": { "title": "title", "files": [{ "name": "pdf", "accept": ["application/pdf", ".pdf", "message/rfc822", ".eml"] }] }
   }
 }

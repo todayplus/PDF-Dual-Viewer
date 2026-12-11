@@ -89,11 +89,11 @@ async function takeShared() {
     for (const k of await c.keys()) {
       const r = await c.match(k); if (!r) continue;
       const name = decodeURIComponent(r.headers.get('x-name') || '공유.pdf');
-      es.push({ name, file: new File([await r.blob()], name, { type: 'application/pdf' }) });
+      es.push({ name, file: new File([await r.blob()], name, { type: isMailName(name) ? 'message/rfc822' : 'application/pdf' }) });
       await c.delete(k);
     }
-    const pdfs = es.filter(e => /\.pdf$/i.test(e.name) || e.file.type === 'application/pdf');
-    if (!pdfs.length) { toast('공유받은 PDF가 없습니다'); return; }
+    const pdfs = es.filter(e => isDocName(e.name) || e.file.type === 'application/pdf');
+    if (!pdfs.length) { toast('공유받은 PDF·메일이 없습니다'); return; }
     openList(panes.find(q => !q.doc && !q.t?.loading) || panes[S.active], pdfs);
   } catch (e) { console.warn(e); toast('공유받은 파일을 열지 못했습니다'); }
 }
@@ -114,7 +114,7 @@ function initPwa() {
   if (isIOS() || (inAppName() && isMobileUA())) setTimeout(offerInstall, 4000);
   // PDFs opened with the installed app (PC: "연결 프로그램"/drag onto the app icon)
   if ('launchQueue' in window) launchQueue.setConsumer(p => {
-    const es = (p.files || []).filter(h => /\.pdf$/i.test(h.name)).map(h => ({ name: h.name, handle: h }));
+    const es = (p.files || []).filter(h => isDocName(h.name)).map(h => ({ name: h.name, handle: h }));
     if (es.length) openList(panes.find(q => !q.doc && !q.t?.loading) || panes[S.active], es);
   });
   if (!('serviceWorker' in navigator) || !isSecureContext) return;

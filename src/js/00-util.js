@@ -106,6 +106,7 @@ async function perm(h, mode = 'read') {
   try { if ((await h.queryPermission({ mode })) === 'granted') return true; return (await h.requestPermission({ mode })) === 'granted'; } catch { return false; }
 }
 async function readEntry(e) {
+  if (e.make && !e.bytes) e.bytes = await e.make();   // mail body / attachment converted to PDF on first open
   if (e.bytes) return e.bytes;
   if (e.native) return new Uint8Array(await NATIVE.read(e.native));
   let file = e.file;

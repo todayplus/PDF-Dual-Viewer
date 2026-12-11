@@ -27,6 +27,19 @@ const BUG = 'return"string"==typeof t?t:t.data})).join("+")';
 if (tessWorker.split(BUG).length !== 2) throw new Error('tesseract worker patch point not found');
 // tesseract.js passes the language bytes instead of the language code to Init when langs are given as {code,data}
 const ocrEngine = rd(`${NM}/tesseract.js-core/tesseract-core-simd-lstm.wasm.js`) + '\n;\n' + tessWorker.replace(BUG, 'return"string"==typeof t?t:t.code})).join("+")');
+// mail (.eml) and attachment previews, loaded only when a mail is opened: pako (inflate, for UTIF), UTIF (TIFF), JSZip, docx-preview, postal-mime
+// postal-mime ships CommonJS modules: wrap them with a tiny require() so the bundle is one classic script that sets self.PostalMime
+const cjsBundle = (dir, entry, globalName) => {
+  const mods = fs.readdirSync(dir).filter(f => f.endsWith('.js')).map(f => `${JSON.stringify('./' + f)}:function(module,exports,require){${rd(path.join(dir, f)).replace(/^\/\/# sourceMappingURL=.*$/gm, '')}\n}`);
+  return `(function(){var M={${mods.join(',')}},C={};function R(k){if(C[k])return C[k].exports;var m=C[k]={exports:{}};M[k].call(m.exports,m,m.exports,R);return m.exports;}self.${globalName}=R(${JSON.stringify('./' + entry)});})();`;
+};
+const mailLib = [
+  rd(`${NM}/pako/dist/pako_inflate.min.js`),
+  rd(`${NM}/utif/UTIF.js`),
+  rd(`${NM}/jszip/dist/jszip.min.js`),
+  rd(`${NM}/docx-preview/dist/docx-preview.min.js`).replace(/^\/\/# sourceMappingURL=.*$/gm, ''),
+  cjsBundle(`${NM}/postal-mime/dist/cjs`, 'postal-mime.js', 'PostalMime'),
+].join('\n;\n');
 const cmapDir = `${NM}/pdfjs-dist/cmaps`;
 const cmaps = {};
 for (const f of fs.readdirSync(cmapDir)) if (f.endsWith('.bcmap')) cmaps[f.slice(0, -6)] = fs.readFileSync(path.join(cmapDir, f)).toString('base64');
@@ -41,6 +54,7 @@ const assets = {
   ocrEngine: gzb(Buffer.from(ocrEngine)),
   ocrKor: fs.readFileSync(`${NM}/@tesseract.js-data/kor/4.0.0_best_int/kor.traineddata.gz`).toString('base64'),
   ocrEng: fs.readFileSync(`${NM}/@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz`).toString('base64'),
+  mailLib: gzb(Buffer.from(mailLib)),
 };
 // one version for the app, the installer and the manual: electron/package.json
 const VERSION = JSON.parse(fs.readFileSync('electron/package.json', 'utf8')).version;
@@ -143,7 +157,7 @@ fs.writeFileSync('dist/artifact/index.html', put(shell, `<script src="lib/pdf-li
   fs.writeFileSync('dist/web/index.html', idx.replace('</head>', () => head + '\n</head>'));
   const icons = fs.readdirSync('dist/web/icons').map(f => `icons/${f}`);
   const core = ['./', 'manifest.webmanifest', 'lib/pdf-lib.min.js', 'lib/dmp.js', 'lib/pdfjs.js', 'lib/worker.js', 'lib/cmaps.js', ...icons];
-  const lazy = ['lib/tesseract.min.js', 'lib/ocrEngine.js', 'lib/ocrKor.js', 'lib/ocrEng.js', 'manual.html'];
+  const lazy = ['lib/tesseract.min.js', 'lib/ocrEngine.js', 'lib/ocrKor.js', 'lib/ocrEng.js', 'lib/mailLib.js', 'manual.html'];
   for (const f of [...core, ...lazy]) if (f !== './' && !fs.existsSync(`dist/web/${f}`)) throw new Error('PWA cache list: missing ' + f);
   const sw = fs.readFileSync('src/pwa/sw.js', 'utf8').replace("'__VERSION__'", JSON.stringify(VERSION)).replace('__CORE__', JSON.stringify(core)).replace('__LAZY__', JSON.stringify(lazy));
   if (/__[A-Z]+__/.test(sw)) throw new Error('sw.js placeholder left');
