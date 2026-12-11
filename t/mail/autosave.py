@@ -98,4 +98,5 @@ async def main():
         b = await p.chromium.launch(executable_path='/usr/bin/google-chrome')
         await native(b); await web(b)
         await b.close()
-asyncio.run(main())
+if __name__ == '__main__':
+    asyncio.run(main())
