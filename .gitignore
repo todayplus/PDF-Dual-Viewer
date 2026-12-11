@@ -8,3 +8,4 @@ t/*.png
 *.exe
 .DS_Store
 t/mail/out/
+__pycache__/

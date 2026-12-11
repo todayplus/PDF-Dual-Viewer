@@ -91,6 +91,27 @@ function attEntry(M, a) {
    A file of the same name with other content is kept, and the new one gets ' (2)'. */
 const ATT_DIR = '이메일첨부파일';
 const MAIL_DIRS = [];   // web: folders picked for saving in this session
+/* 저장 방식 — 본문 PDF와 첨부를 따로: auto 자동 저장 · ask 매번 묻기 · never 저장 안 함. 고르면 다시 바꿀 때까지 유지(이 기기에 보관) */
+const MAIL_MODES = ['auto', 'ask', 'never'], MODE_LABEL = { auto: '자동 저장', ask: '매번 묻기', never: '저장 안 함' };
+function mailMode(k) {   // k: 'pdf' | 'att'
+  const v = LS.get(k === 'pdf' ? 'mailPdf' : 'mailAtt', null);
+  return MAIL_MODES.includes(v) ? v : LS.get('mailSave', true) === false ? 'never' : 'auto';   // v1.14.1 kept one on/off switch
+}
+const setMailMode = (k, v) => { if (MAIL_MODES.includes(v)) LS.set(k === 'pdf' ? 'mailPdf' : 'mailAtt', v); };
+function mailModeHtml(p) {
+  const row = (k, title) => `<div class="ms-row"><span>${title}</span>${MAIL_MODES.map(v => `<label><input type="radio" name="${p}-m${k}" value="${v}"${mailMode(k) === v ? ' checked' : ''}> ${MODE_LABEL[v]}</label>`).join('')}</div>`;
+  return `<div class="ms-set"><b>메일(eml)을 열 때 메일이 있는 폴더에 저장</b>${row('pdf', '본문 PDF (메일 옆)')}${row('att', `첨부 (‘${ATT_DIR}’ 폴더)`)}</div>`;
+}
+function applyMailModeForm(p) { for (const k of ['pdf', 'att']) setMailMode(k, dialog.form[`${p}-m${k}`]); }
+const mailModeText = () => `본문 PDF ${MODE_LABEL[mailMode('pdf')]} · 첨부 ${MODE_LABEL[mailMode('att')]}`;
+async function mailSaveSettings() {
+  const v = await dialog({
+    title: '메일 저장 방식',
+    html: `${mailModeHtml('s')}<p class="tip"><b>자동 저장</b>은 묻지 않고 저장하고, <b>매번 묻기</b>는 메일을 열 때마다 묻고, <b>저장 안 함</b>은 아무 파일도 만들지 않습니다. 고른 방식은 다시 바꿀 때까지 유지됩니다. 전에 만들어 둔 본문 PDF는 어느 방식이든 그 파일로 열립니다(저장한 표시 그대로).</p>`,
+    buttons: [{ label: '취소', value: null }, { label: '저장', value: true, primary: true }],
+  });
+  if (v) { applyMailModeForm('s'); toast('메일 저장 방식: ' + mailModeText(), 4000); }
+}
 function pdfIdOf(u8) {
   const s = new TextDecoder('latin1').decode(u8.subarray(Math.max(0, u8.length - 65536)));
   const m = [...s.matchAll(/\/ID\s*\[\s*<([0-9A-Fa-f]+)>/g)].pop();
@@ -148,9 +169,44 @@ async function mailFolder(e) {
   }
   return { ask: 'pick' };
 }
-async function askMailFolder(e, need) {
-  const perm = need.ask === 'perm';
+const bodyPdfName = M => (safeFileName(M.src.name.replace(/\.eml$/i, '')) || '메일') + '.pdf';
+/* a body PDF made from this mail before (same file ID; maybe 'name (2).pdf' when the name was taken): open that file as it is */
+async function reuseBody(M, F) {
+  const n0 = bodyPdfName(M), dot = n0.lastIndexOf('.');
+  for (let k = 1; k <= 5; k++) {
+    const n = k === 1 ? n0 : `${n0.slice(0, dot)} (${k})${n0.slice(dot)}`, old = await F.read(n);
+    if (!old) break;
+    if (pdfIdOf(old) === M.hash) { Object.assign(M.body, await F.ref(n), { name: n, bytes: old }); return n; }
+  }
+  return '';
+}
+/* 매번 묻기: which of the asked items to save now, and whether to keep that answer */
+async function askMailSave(M, e, o) {
+  const n = M.atts.length;
+  const auto = [o.autoPdf ? '본문 PDF' : '', o.autoAtt ? `첨부 ${n}개` : ''].filter(Boolean).join('와 ');
   const v = await dialog({
+    title: '메일 저장',
+    html: `<p><b>${esc(e.name)}</b>을(를) 메일이 있는 폴더에 저장할까요?</p>`
+      + (o.pdf ? `<label class="chk"><input type="checkbox" id="ms-pdf" checked> <b>본문 PDF</b> — 메일 옆에 ‘${esc(bodyPdfName(M))}’</label>` : '')
+      + (o.att ? `<label class="chk"><input type="checkbox" id="ms-att" checked> <b>첨부 ${n}개</b> — 같은 폴더 안의 ‘${ATT_DIR}’ 폴더에</label>` : '')
+      + (auto ? `<p class="tip">${auto}는 ‘자동 저장’으로 정해져 있어 함께 저장됩니다.</p>` : '')
+      + `<label class="chk"><input type="checkbox" id="ms-keep"> 이 선택을 기억하고 다음부터 묻지 않기</label>`
+      + (o.web ? '<p class="tip">저장을 누르면 이어서 이 메일이 있는 폴더를 고릅니다(브라우저는 처음 한 번 폴더를 묻습니다).</p>' : '')
+      + '<p class="tip">저장 방식은 도움말(?) 창이나 더보기 → ‘메일 저장 방식’에서 언제든 바꿀 수 있습니다.</p>',
+    buttons: [{ label: '저장 안 함', value: 'no' }, { label: '저장', value: 'yes', primary: true }],
+  });
+  const f = dialog.form, yes = v === 'yes';
+  const r = { pdf: yes && o.pdf && f['ms-pdf'] !== false, att: yes && o.att && f['ms-att'] !== false };
+  if (v && f['ms-keep']) {
+    if (o.pdf) setMailMode('pdf', r.pdf ? 'auto' : 'never');
+    if (o.att) setMailMode('att', r.att ? 'auto' : 'never');
+    toast(`앞으로 ${mailModeText()} (도움말 창에서 바꿀 수 있음)`, 4500);
+  }
+  return r;
+}
+async function askMailFolder(e, need, direct = false) {
+  const perm = need.ask === 'perm';
+  const v = direct || await dialog({
     title: '메일 PDF·첨부 저장',
     html: perm ? `<p><b>${esc(e.name)}</b>의 본문 PDF를 이 메일이 있는 <b>${esc(need.dh.name)}</b> 폴더에, 첨부를 그 안의 ‘${ATT_DIR}’ 폴더에 저장하려면 쓰기 허용이 필요합니다.</p>`
       : `<p><b>${esc(e.name)}</b>의 본문 PDF와 첨부를 저장할 폴더(이 메일이 있는 폴더)를 골라 주세요. 본문 PDF는 그 폴더에, 첨부는 그 안의 ‘${ATT_DIR}’ 폴더에 저장됩니다.</p><p class="tip">브라우저는 끌어다 놓은 파일이 어느 폴더에 있는지 알려 주지 않아 처음 한 번은 직접 골라야 합니다. 같은 폴더의 다른 메일은 다시 묻지 않습니다. 윈도우 앱에서는 묻지 않고 바로 저장됩니다.</p>`,
@@ -166,20 +222,19 @@ async function askMailFolder(e, need) {
     return webFolder(d);
   } catch (er) { if (er?.name !== 'AbortError') toast('그 폴더에 저장할 수 없습니다: ' + (er?.message || er), 4500); return null; }
 }
-async function mailAutoSave(M, F, P) {
+async function mailAutoSave(M, F, P, want = { pdf: true, att: true }) {
   const res = { F, pdf: '', reused: false, saved: 0, same: 0, failed: [] };
-  try {
-    const pdfName = (safeFileName(M.src.name.replace(/\.eml$/i, '')) || '메일') + '.pdf';
-    const old = await F.read(pdfName);
-    if (old && pdfIdOf(old) === M.hash) { Object.assign(M.body, await F.ref(pdfName), { name: pdfName, bytes: old }); res.pdf = pdfName; res.reused = true; }   // made before (maybe with marks saved in it)
+  if (want.pdf) try {
+    const pdfName = bodyPdfName(M), had = await reuseBody(M, F);
+    if (had) { res.pdf = had; res.reused = true; }   // made before (maybe with marks saved in it)
     else {
       P.showLoad('메일 본문을 PDF로 만드는 중…');
       const bytes = M.body.bytes || await M.body.make(), r = await F.save(pdfName, bytes);
       Object.assign(M.body, r.ref, { name: r.name, bytes }); res.pdf = r.name; res.reused = r.same;
     }
   } catch (er) { console.warn(er); res.failed.push('본문 PDF'); }
-  if (M.atts.length) P.showLoad(`첨부 ${M.atts.length}개를 ‘${ATT_DIR}’ 폴더에 저장하는 중…`);
-  for (const a of M.atts) {
+  if (want.att && M.atts.length) P.showLoad(`첨부 ${M.atts.length}개를 ‘${ATT_DIR}’ 폴더에 저장하는 중…`);
+  if (want.att) for (const a of M.atts) {
     try { const r = await F.save(attFileName(a), a.bytes, ATT_DIR); a.saved = r.ref; r.same ? res.same++ : res.saved++; }
     catch (er) { console.warn(er); res.failed.push(a.name); }
   }
@@ -192,6 +247,33 @@ function savedText(r) {
   const n = r.saved + r.same;
   if (n) parts.push(`첨부 ${n}개 → ‘${ATT_DIR}’${r.same ? `(${r.same}개는 이미 있음)` : ''}`);
   return (parts.length ? `‘${r.F.label}’ 폴더에 저장: ${parts.join(', ')}` : '') + (r.failed.length ? ` · 저장 못 함 ${r.failed.length}개(${r.failed.slice(0, 2).join(', ')}${r.failed.length > 2 ? ' 등' : ''})` : '');
+}
+
+/* what to save next to the mail, by the 저장 방식 of the body PDF and of the attachments */
+async function mailSaveFlow(M, e, P) {
+  const pm = mailMode('pdf'), am = M.atts.length ? mailMode('att') : 'never';
+  let F = await mailFolder(e);
+  // a body PDF made from this mail before opens as that file (with its saved marks), whatever the setting — nothing is written
+  let reused = F && !F.ask ? await reuseBody(M, F) : '';
+  let wantPdf = !reused && pm !== 'never', wantAtt = am !== 'never', asked = false;
+  if (!F && (wantPdf || wantAtt)) return null;
+  if ((wantPdf && pm === 'ask') || (wantAtt && am === 'ask')) {
+    const r = await askMailSave(M, e, { pdf: wantPdf && pm === 'ask', att: wantAtt && am === 'ask', autoPdf: wantPdf && pm === 'auto', autoAtt: wantAtt && am === 'auto', web: !!F?.ask });
+    if (pm === 'ask') wantPdf = wantPdf && r.pdf;
+    if (am === 'ask') wantAtt = wantAtt && r.att;
+    asked = true;
+  }
+  if (!wantPdf && !wantAtt) return reused ? (M.folder = { F, pdf: reused, reused: true, saved: 0, same: 0, failed: [] }) : null;
+  if (F.ask) {
+    F = await askMailFolder(e, F, asked);   // just answered '저장': straight to the folder picker / permission prompt
+    if (!F) return null;
+    if (wantPdf && (reused = await reuseBody(M, F))) wantPdf = false;
+  }
+  try {
+    const res = await mailAutoSave(M, F, P, { pdf: wantPdf, att: wantAtt });
+    if (reused) { res.pdf = reused; res.reused = true; }
+    return res;
+  } finally { P.hideLoad(); }
 }
 
 /* an .eml from a file, the folder list, a drop or another mail's attachments */
@@ -207,12 +289,7 @@ async function openMailEntry(P, e) {
   } catch (err) { P.hideLoad(); toast('메일을 열 수 없습니다: ' + (err?.message || err), 5000); return null; }
   P.hideLoad();
   if (!e.nested) addRecent(e);
-  let saved = null;
-  if (!e.nested && LS.get('mailSave', true)) {   // 메일 옆에 본문 PDF, '이메일첨부파일' 폴더에 첨부
-    let F = await mailFolder(e);
-    if (F?.ask) F = await askMailFolder(e, F);
-    if (F) { try { saved = await mailAutoSave(M, F, P); } finally { P.hideLoad(); } }
-  }
+  const saved = e.nested ? null : await mailSaveFlow(M, e, P);   // 메일 옆에 본문 PDF, '이메일첨부파일' 폴더에 첨부 (저장 방식대로)
   const t = await P.open(M.body);
   if (!t) { if (saved) toast(savedText(saved), 6000); return null; }
   const auto = M.atts.filter(a => a.mode === 'auto' && !a.small);
@@ -243,7 +320,7 @@ function mailNotice(P, t) {
   let html;
   if (t.entry.mkey === M.key + '#body') {
     const open = M.atts.filter(a => attOpen(M, a)).length;
-    const fd = M.folder, keep = fd && (fd.pdf || fd.saved + fd.same) ? `${M.atts.length || M.blocked ? ' · ' : ''}${fd.saved + fd.same ? `‘${ATT_DIR}’ 폴더에 저장됨` : '본문 PDF를 메일 옆에 저장함'}` : '';
+    const fd = M.folder, keep = fd && (fd.pdf || fd.saved + fd.same) ? `${M.atts.length || M.blocked ? ' · ' : ''}${fd.saved + fd.same ? `‘${ATT_DIR}’ 폴더에 저장됨` : '본문은 메일 옆 PDF 파일'}` : '';
     if (!M.atts.length && !M.blocked && !keep) return false;
     html = `${icon('clip')}<span>${M.atts.length ? `첨부 ${M.atts.length}개${open ? ` · ${open}개는 카드로 열림` : ''}` : ''}${M.blocked ? `${M.atts.length ? ' · ' : ''}외부 이미지 ${M.blocked}개 표시 안 함` : ''}${keep}</span>`
       + (fd?.F.show ? `<button class="btn sm" data-n="mdir" title="${esc(fd.F.where)}">${fd.saved + fd.same ? '첨부 폴더' : '폴더'} 열기</button>` : '')

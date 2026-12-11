@@ -34,6 +34,7 @@ const PANE_HTML = `
     <div class="mmenu" hidden>
       <button data-m="newtab">새 탭으로 파일 열기 <kbd>Ctrl O</kbd></button>
       <button data-m="matt" hidden>메일 첨부 목록…</button>
+      <button data-m="msaveset" hidden>메일 저장 방식…</button>
       <button data-m="saveas">다른 이름으로 저장 <kbd>Ctrl Shift S</kbd></button>
       <button data-m="undo">실행 취소 <kbd>Ctrl Z</kbd></button>
       <button data-m="redo">다시 실행 <kbd>Ctrl Y</kbd></button>
@@ -224,6 +225,7 @@ class Pane {
     const t = this.t;
     this.fname.textContent = t?.doc ? t.name : '파일 선택'; this.fbtn.title = t?.entry ? (t.entry.path || '') + t.name : '파일 선택';
     $('[data-m="matt"]', this.mmenu).hidden = !MAILS.get(t?.entry?.mailId)?.atts.length;
+    $('[data-m="msaveset"]', this.mmenu).hidden = !t?.entry?.mailId;
     this.ptot.textContent = '/ ' + (t?.pages.length || 0);
     this.setDirtyUI(); this.renderTabbar(); this.renderList(); this.renderToc(); this.renderThbar(); this.updZoom(); this.showNotice();
     if (t?.doc) {
@@ -729,6 +731,7 @@ class Pane {
     if (m === 'closepane') { removePane(this); return; }
     if (m === 'merge') { mergeDialog(this); return; }
     if (m === 'matt') { const M = MAILS.get(t?.entry?.mailId); if (M) attDialog(M); return; }
+    if (m === 'msaveset') { mailSaveSettings(); return; }
     if (!t?.doc) { if (m !== 'close') toast('먼저 파일을 여세요'); return; }
     if (m === 'saveas') this.save(true);
     else if (m === 'undo') this.undo();
