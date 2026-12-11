@@ -1,0 +1,30 @@
+{
+  "id": "./",
+  "name": "PDF 듀얼뷰어",
+  "short_name": "PDF 듀얼뷰어",
+  "description": "여러 PDF를 나란히 펼쳐 비교하고 형광 표시·대비표·글자 인식까지 하는 문서 대조 도구. 파일은 기기 밖으로 나가지 않습니다.",
+  "lang": "ko",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#06222e",
+  "theme_color": "#06222e",
+  "categories": ["productivity", "business", "utilities"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "file_handlers": [
+    { "action": "./", "accept": { "application/pdf": [".pdf"], "message/rfc822": [".eml"] } }
+  ],
+  "launch_handler": { "client_mode": ["focus-existing", "auto"] },
+  "share_target": {
+    "action": "./share",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": { "title": "title", "files": [{ "name": "pdf", "accept": ["application/pdf", ".pdf", "message/rfc822", ".eml"] }] }
+  }
+}
