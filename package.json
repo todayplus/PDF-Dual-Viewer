@@ -15,9 +15,13 @@
     "@tesseract.js-data/eng": "^1.0.0",
     "@tesseract.js-data/kor": "^1.0.0",
     "diff-match-patch": "^1.0.5",
+    "docx-preview": "^0.4.1",
+    "jszip": "^3.10.2",
     "pdf-lib": "^1.17.1",
     "pdfjs-dist": "^4.10.38",
+    "postal-mime": "^4.2.1",
     "tesseract.js": "^7.0.0",
-    "tesseract.js-core": "^6.1.2"
+    "tesseract.js-core": "^6.1.2",
+    "utif": "^3.1.0"
   }
 }

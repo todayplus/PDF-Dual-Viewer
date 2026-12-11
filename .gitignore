@@ -7,3 +7,4 @@ t/*.png
 *.zip
 *.exe
 .DS_Store
+t/mail/out/

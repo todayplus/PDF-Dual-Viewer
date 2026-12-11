@@ -16,4 +16,6 @@ contextBridge.exposeInMainWorld('pdvNative', {
   updatePage: () => ipcRenderer.invoke('update-page'),
   onUpdateProgress: cb => ipcRenderer.on('update-progress', (e, p) => cb(p)),
   pathOf: file => { try { return webUtils.getPathForFile(file); } catch { return ''; } },
+  saveInto: (dir, name, data) => ipcRenderer.invoke('save-into', dir, name, data),
+  openWith: (name, data) => ipcRenderer.invoke('open-temp', name, data),
 });

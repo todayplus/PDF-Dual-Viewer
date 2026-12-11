@@ -51,7 +51,7 @@ function addHlsTo(P, t, list) {
 async function scanDir(dh, path = '', depth = 0, out = []) {
   for await (const [name, h] of dh.entries()) {
     if (out.length > 3000) break;
-    if (h.kind === 'file' && /\.pdf$/i.test(name)) out.push({ name, path, handle: h });
+    if (h.kind === 'file' && isDocName(name)) out.push({ name, path, handle: h });
     else if (h.kind === 'directory' && depth < 3 && !name.startsWith('.')) await scanDir(h, path + name + '/', depth + 1, out);
   }
   return out;
@@ -61,12 +61,13 @@ function setDir(name, files, src = null) {
   S.dir = { name, files, src };
   panes.forEach(p => { if (!p.fmenu.hidden) p.fillMenu(); });
 }
-async function loadDirHandle(dh) { toast('폴더를 읽는 중…', 8000); const files = await scanDir(dh); setDir(dh.name, files, dh); toast(`${dh.name} 폴더에서 PDF ${files.length}개를 찾았습니다`); showLastDir({ name: dh.name, dh }); }
+async function loadDirHandle(dh) { toast('폴더를 읽는 중…', 8000); const files = await scanDir(dh); setDir(dh.name, files, dh); toast(`${dh.name} 폴더에서 ${docCount(files)}을 찾았습니다`); showLastDir({ name: dh.name, dh }); }
+function docCount(files) { const m = files.filter(f => isMailName(f.name)).length; return `PDF ${files.length - m}개${m ? `·메일 ${m}개` : ''}`; }
 async function loadNativeDir(dir) {
   const r = await NATIVE.scanFolder(dir); if (!r) { toast('폴더를 열 수 없습니다'); return false; }
   setDir(r.name, r.files.map(f => ({ name: f.name, path: f.path, native: f.full })), r.dir);
   LS.set('lastDirNative', r.dir); showLastDir({ name: r.name, native: r.dir });
-  toast(`${r.name} 폴더에서 PDF ${r.files.length}개를 찾았습니다`); return true;
+  toast(`${r.name} 폴더에서 ${docCount(r.files)}을 찾았습니다`); return true;
 }
 async function pickFolder(P) {
   if (NATIVE) { const dir = await NATIVE.pickFolder(); if (dir && await loadNativeDir(dir)) P.openMenu(); return; }
@@ -76,17 +77,17 @@ async function pickFolder(P) {
   }
   const inp = $('#dirIn');
   inp.onchange = () => {
-    const all = [...inp.files], files = all.filter(f => /\.pdf$/i.test(f.name));
+    const all = [...inp.files], files = all.filter(f => isDocName(f.name));
     const root = (all[0]?.webkitRelativePath || '').split('/')[0] || '선택한 폴더';
     setDir(root, files.map(f => { const parts = f.webkitRelativePath.split('/'); return { name: f.name, path: parts.slice(1, -1).map(s => s + '/').join(''), file: f }; }));
-    inp.value = ''; toast(`PDF ${files.length}개를 찾았습니다`); P.openMenu();
+    inp.value = ''; toast(`${docCount(files)}을 찾았습니다`); P.openMenu();
   };
   inp.click();
 }
 async function pickEntries() {
   if (NATIVE) return (await NATIVE.openDialog() || []).map(p => ({ name: baseName(p), native: p, path: '' }));
   if (window.showOpenFilePicker) {
-    try { return (await showOpenFilePicker({ multiple: true, types: [{ description: 'PDF', accept: { 'application/pdf': ['.pdf'] } }] })).map(h => ({ name: h.name, handle: h })); }
+    try { return (await showOpenFilePicker({ multiple: true, types: [{ description: 'PDF·메일(eml)', accept: { 'application/pdf': ['.pdf'], 'message/rfc822': ['.eml'] } }] })).map(h => ({ name: h.name, handle: h })); }
     catch (e) { if (e.name === 'AbortError') return []; }
   }
   return new Promise(res => { const inp = $('#fileIn'); inp.onchange = () => { const es = [...inp.files].map(f => ({ name: f.name, file: f })); inp.value = ''; res(es); }; inp.click(); });
@@ -103,10 +104,10 @@ async function openList(P, es) {
     await (Q || P).open(e);
   }
   if (first && P.t !== first && P.tabs.includes(first)) P.switchTo(first);
-  if (panes.length > n0) toast(`파일 ${es.length}개를 열면서 창을 ${panes.length}개로 늘렸습니다`, 3500);
+  if (panes.length > n0 && es.length > 1) toast(`파일 ${es.length}개를 열면서 창을 ${panes.length}개로 늘렸습니다`, 3500);
 }
 async function openPaths(paths) {
-  const es = paths.filter(p => /\.pdf$/i.test(p)).map(p => ({ name: baseName(p), native: p, path: '' }));
+  const es = paths.filter(p => isDocName(p)).map(p => ({ name: baseName(p), native: p, path: '' }));
   if (!es.length) return;
   const P = panes.find(q => !q.doc && !q.t?.loading) || panes[S.active];
   openList(P, es);
@@ -116,9 +117,9 @@ async function onDrop(P, e) { const es = await dropEntries(e, P); if (es) openLi
 async function dropEntries(e, P = panes[S.active]) {
   if (NATIVE) {
     const paths = [...e.dataTransfer.files].map(f => NATIVE.pathOf(f)).filter(Boolean);
-    for (const p of paths) if (!/\.pdf$/i.test(p) && await loadNativeDir(p)) { P.openMenu(); return null; }
-    const es = paths.filter(p => /\.pdf$/i.test(p)).map(p => ({ name: baseName(p), native: p, path: '' }));
-    if (!es.length) { toast('PDF 파일만 열 수 있습니다'); return null; }
+    for (const p of paths) if (!isDocName(p) && await loadNativeDir(p)) { P.openMenu(); return null; }
+    const es = paths.filter(p => isDocName(p)).map(p => ({ name: baseName(p), native: p, path: '' }));
+    if (!es.length) { toast('PDF와 메일(eml) 파일만 열 수 있습니다'); return null; }
     return es;
   }
   const items = [...(e.dataTransfer.items || [])].filter(it => it.kind === 'file');
@@ -128,12 +129,12 @@ async function dropEntries(e, P = panes[S.active]) {
   const dir = hs.find(h => h?.kind === 'directory');
   if (dir) { await loadDirHandle(dir); IDB.set('lastDir', dir); P.openMenu(); return null; }
   const es = [];
-  files.forEach((f, k) => { if (f && (/\.pdf$/i.test(f.name) || f.type === 'application/pdf')) es.push({ name: f.name, file: f, handle: hs[k]?.kind === 'file' ? hs[k] : null }); });
-  if (!es.length) { toast('PDF 파일만 열 수 있습니다'); return null; }
+  files.forEach((f, k) => { if (f && (isDocName(f.name) || f.type === 'application/pdf')) es.push({ name: f.name, file: f, handle: hs[k]?.kind === 'file' ? hs[k] : null }); });
+  if (!es.length) { toast('PDF와 메일(eml) 파일만 열 수 있습니다'); return null; }
   return es;
 }
 function addRecent(e) {
-  if (!e || e.sample || e.isNew) return;
+  if (!e || e.sample || e.isNew || e.norecent) return;
   S.recent = [e, ...S.recent.filter(x => !(x.name === e.name && (x.path || '') === (e.path || '') && (x.native || '') === (e.native || '')))].slice(0, 12);
   if (NATIVE) LS.set('recentNative', S.recent.filter(x => x.native).map(x => ({ name: x.name, native: x.native })));
   else IDB.set('recent', S.recent.filter(x => x.handle).map(x => ({ name: x.name, path: x.path || '', handle: x.handle })));

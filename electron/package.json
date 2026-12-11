@@ -1,7 +1,7 @@
 {
   "name": "pdf-dual-viewer",
   "productName": "PDF 듀얼뷰어",
-  "version": "1.13.1",
+  "version": "1.14.0",
   "description": "두 PDF를 나란히 보며 형광펜·비교·대비표를 만드는 PC용 뷰어",
   "main": "main.js",
   "author": "jkwoo",
@@ -59,6 +59,12 @@
         "description": "PDF 문서",
         "role": "Viewer",
         "icon": "build/pdf.ico"
+      },
+      {
+        "ext": "eml",
+        "name": "PDFDualViewer.eml",
+        "description": "메일 (eml)",
+        "role": "Viewer"
       }
     ],
     "nsis": {

@@ -1,9 +1,10 @@
-# PDF 듀얼뷰어 (PDF-Dual-Viewer) v1.13.1
+# PDF 듀얼뷰어 (PDF-Dual-Viewer) v1.14.0
 
 특허 실무용 로컬 PDF 뷰어. 본원과 인용발명 여러 건을 나란히 띄워 놓고 하이라이트·비교·대비표 작업을 한다.
 
 ## 기능
 
+- 메일(.eml) 열기 (v1.14.0): 본문을 제목·보낸 사람·날짜·첨부 목록과 함께 PDF로 바꿔 열고(글자 선택·검색·형광 표시 가능), PDF·그림(jpg·png·gif·bmp·webp·TIFF 도면) 첨부는 바로 새 카드로, 한글(hwpx)·워드·파워포인트·엑셀·텍스트·html·첨부 메일은 첨부 목록에서 골라 미리보기 카드로. 구형 hwp·doc 등은 저장하거나 윈도우 앱에서 원본 프로그램으로 열기. 외부 이미지·추적 그림은 불러오지 않음
 - 창 2개 기본, 최대 10개까지 확장 (단일 / 좌우 / 상하 / 격자 배치, 경계선 드래그로 크기 조절)
 - '본원 고정 + 바꿔 보기' 배치: 1번 창 왼쪽 고정, 오른쪽에 다른 창 하나, 나머지 창은 맨 오른쪽 미리보기 카드(현재 쪽 그림)를 눌러 바꾸기 (v1.5.0, v1.5.1부터 기본 배치)
 - 창마다 탭, 페이지 미리보기, 목차, 하이라이트 목록
@@ -32,6 +33,9 @@
 | `src/js/10-geom.js` | 텍스트 좌표, 주석(pdf-lib) 읽기·쓰기 |
 | `src/js/20-pane.js` | 창(Pane)·탭(Tab), 렌더링, 하이라이트 편집, 검색 |
 | `src/js/30-features.js` | 번호 이동, 용어, 비교, 대비표, 추출·병합, OCR |
+| `src/js/33-render.js` | 변환 엔진: HTML을 숨은 틀에 배치 → 쪽 그림 + 보이지 않는 글자층 PDF (메일 본문·첨부 미리보기) |
+| `src/js/34-convert.js` | 첨부 변환: 그림·TIFF → PDF, docx·hwpx·pptx·xlsx·txt·csv·html → 미리보기 HTML, 메일 HTML 정리(외부 연결 차단) |
+| `src/js/35-mail.js` | 메일(.eml) 읽기(postal-mime), 본문 PDF, 첨부 카드·첨부 목록·저장·원본 앱 열기 |
 | `src/js/40-tabs.js` | 탭 닫기·복원 패널 |
 | `src/js/45-print.js` | 인쇄 |
 | `src/js/47-update.js` | 업데이트 알림·설치 (윈도우 앱) |
@@ -39,6 +43,7 @@
 | `build.mjs` | 빌드 스크립트 (단일 HTML / 호스팅용 / Electron용) |
 | `electron/` | 윈도우 앱 (main.js, updater.js, preload.js, installer.nsi, 아이콘) |
 | `t/` | 자동 테스트(Playwright) 스크립트와 테스트용 PDF |
+| `t/mail/` | 메일 시험: `mk.py`(시험 메일 만들기), `run.py`(열기·첨부 미리보기), `native.py`(윈도우 앱 경로 흉내) |
 | `manual/manual.html` | 사용설명서 본문 (`{{VERSION}}`·`{{FIG 이름|설명}}`·`{{KEYS}}`·`{{CHANGELOG}}` 자리표시) |
 | `manual/shots.py` | 설명서 화면 사진 촬영 → `manual/img/*.webp`, `manual/shots.json`(번호 표시 위치) |
 | `manual/changelog.json` | 버전 기록 (맨 위가 현재 버전이어야 빌드됨) |
@@ -74,12 +79,12 @@ npm run pack                # release/win-unpacked (electron-builder, dir 타깃
 npm run installer           # makensis로 PDF-Dual-Viewer-Setup-<버전>.exe 생성 (버전은 package.json)
 ```
 
-- 설치 프로그램은 사용자 단위 설치(%LOCALAPPDATA%\Programs\PDFDualViewer)이고, PDF 파일 연결을 등록한다.
+- 설치 프로그램은 사용자 단위 설치(%LOCALAPPDATA%\Programs\PDFDualViewer)이고, PDF 파일 연결을 등록한다. 메일(.eml)은 ‘연결 프로그램’ 목록에만 추가한다(기본 메일 앱은 그대로).
 - 기본 PDF 앱 지정은 설치 마지막 화면에서 열리는 Windows 설정에서 고른다.
 
 ## 사용 라이브러리
 
-pdfjs-dist 4.10.38, pdf-lib 1.17.1, diff-match-patch 1.0.5, tesseract.js 7.0.0 + tesseract.js-core 6.1.2 (kor/eng 학습 데이터), Electron 45, electron-builder 26, NSIS 3.09
+pdfjs-dist 4.10.38, pdf-lib 1.17.1, diff-match-patch 1.0.5, tesseract.js 7.0.0 + tesseract.js-core 6.1.2 (kor/eng 학습 데이터), postal-mime 4.2.1, JSZip 3.10.2, docx-preview 0.4.1, UTIF.js 3.1.0 + pako 1.0.11 (메일·첨부, 메일을 열 때만 불러옴), Electron 45, electron-builder 26, NSIS 3.09
 
 오픈소스 고지 목록은 `licenses/oss.json`에 있고, 빌드할 때 각 라이브러리의 라이선스 전문(node_modules 또는 `licenses/third_party/`)을 모아 앱의 도움말 → **오픈소스 라이선스** 화면에 넣습니다. 라이브러리를 더하거나 빼면 이 목록도 함께 고칩니다.
 

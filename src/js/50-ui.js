@@ -313,13 +313,14 @@ function renderStrip() {
   const st = $('#fstrip'); if (!st || st.hidden) return;
   const F = S.fpane, list = panes.slice(1);
   st.innerHTML = `<div class="fs-h">다른 창 <b>${list.length}</b><span>누르면 오른쪽에 보기 · 끌어서 순서 바꾸기</span></div>` + list.map(P => {
-    const t = P.t, ok = !!t?.doc, nt = P.tabs.filter(x => x.doc).length;
+    const t = P.t, ok = !!t?.doc, nt = P.tabs.filter(x => x.doc).length, ke = ok && t.entry?.kind;
+    const kb = ke ? `<span class="fs-kind k-${ke}">${esc(KIND_LABEL[ke] || '')}</span>${t.entry.prev ? '<span class="fs-prev" title="서식을 단순화한 미리보기">미리보기</span>' : ''}` : '';
     return `<button class="fs-c${P === F ? ' on' : ''}" data-ps="${P.i}" title="창 ${P.i + 1}${ok ? ' · ' + esc(t.name) : ' (빈 창)'}${P === F ? ' — 지금 오른쪽에 보는 중' : ' — 누르면 오른쪽에 표시'}">`
-      + `<span class="fs-top"><span class="xp-pno${P.i === S.active ? ' on' : ''}">${P.i + 1}</span>${P === F ? '<span class="fs-now">보는 중</span>' : ''}${nt > 1 ? `<span class="fs-tabs">탭 ${nt}</span>` : ''}</span>`
+      + `<span class="fs-top"><span class="xp-pno${P.i === S.active ? ' on' : ''}">${P.i + 1}</span>${kb}${P === F ? '<span class="fs-now">보는 중</span>' : ''}${nt > 1 ? `<span class="fs-tabs">탭 ${nt}</span>` : ''}</span>`
       + `<span class="fs-img" data-k="${P.i}">${ok ? '' : icon('file')}</span><span class="fs-nm">${ok ? esc(t.name.replace(/\.pdf$/i, '')) : '빈 창'}</span>`
       + (ok ? `<span class="fs-pg">${t.cur + 1} / ${t.pages.length}쪽${t.dirty ? '<i class="tdot" title="저장하지 않은 표시"></i>' : ''}</span>` : '') + '</button>';
   }).join('') + (panes.length < MAXP
-    ? `<button class="fs-add" type="button" title="PDF를 끌어다 놓거나 눌러서 새 창으로 열기">${icon('plus')}<b>PDF 추가</b><span>끌어다 놓거나 눌러서 새 창으로</span></button>`
+    ? `<button class="fs-add" type="button" title="PDF·메일(eml)을 끌어다 놓거나 눌러서 새 창으로 열기">${icon('plus')}<b>PDF 추가</b><span>끌어다 놓거나 눌러서 새 창으로</span></button>`
     : `<div class="fs-add full"><b>창 ${MAXP}개 (최대)</b><span>카드 위에 놓으면 그 창에 탭으로 열립니다</span></div>`);
   for (const P of list) if (P.t?.doc) stripImg(P, $(`.fs-img[data-k="${P.i}"]`, st));
 }
@@ -583,7 +584,7 @@ function init() {
   document.addEventListener('dragover', e => e.preventDefault());
   document.addEventListener('drop', e => e.preventDefault());
 
-  window.PDV = { panes, S, SCAN, setSharp, sharpenCanvas, PWA, installApp, addPane, removePane, movePane, closeTabs, restoreClosed, showUpdateBar, checkUpdate, applyLayout, jumpTo, runCompare, tableRows, xlsx, addTerm, runOcr, ocrPage, buildIndex, endCompare, gotoChange, changesToHighlights, termsToHighlights, openPaths };
+  window.PDV = { panes, S, SCAN, setSharp, sharpenCanvas, PWA, installApp, addPane, removePane, movePane, closeTabs, restoreClosed, showUpdateBar, checkUpdate, applyLayout, jumpTo, runCompare, tableRows, xlsx, addTerm, runOcr, ocrPage, buildIndex, endCompare, gotoChange, changesToHighlights, termsToHighlights, openPaths, MAILS, attDialog, openAtts, mailDebug: { attachmentPdf, docxSpec, hwpxSpec, pptxSpec, xlsxSpec, textSpec, renderSheet, sheetDoc, officeLibs } };
   if (NATIVE) {
     S.recent = LS.get('recentNative', []).map(x => ({ name: x.name, native: x.native, path: '' }));
     const ld = LS.get('lastDirNative', null); if (ld) showLastDir({ name: baseName(ld), native: ld });

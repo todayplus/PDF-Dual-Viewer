@@ -31,7 +31,7 @@ async function takeShare(req) {
   let n = 0;
   for (const f of fd.getAll('pdf')) {
     if (!f || typeof f === 'string') continue;
-    await c.put(new Request(`share/${n++}`), new Response(f, { headers: { 'content-type': f.type || 'application/pdf', 'x-name': encodeURIComponent(f.name || `공유-${n}.pdf`) } }));
+    await c.put(new Request(`share/${n++}`), new Response(f, { headers: { 'content-type': f.type || 'application/pdf', 'x-name': encodeURIComponent(f.name || `공유-${n}${f.type === 'message/rfc822' ? '.eml' : '.pdf'}`) } }));
   }
   return Response.redirect(`./?share=${n}`, 303);
 }

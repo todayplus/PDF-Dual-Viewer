@@ -33,6 +33,7 @@ const PANE_HTML = `
     <button class="ib b-more" title="더보기">${icon('more')}</button>
     <div class="mmenu" hidden>
       <button data-m="newtab">새 탭으로 파일 열기 <kbd>Ctrl O</kbd></button>
+      <button data-m="matt" hidden>메일 첨부 목록…</button>
       <button data-m="saveas">다른 이름으로 저장 <kbd>Ctrl Shift S</kbd></button>
       <button data-m="undo">실행 취소 <kbd>Ctrl Z</kbd></button>
       <button data-m="redo">다시 실행 <kbd>Ctrl Y</kbd></button>
@@ -75,8 +76,8 @@ const PANE_HTML = `
     <div class="empty">
       <div class="drop">
         <svg class="pic" viewBox="0 0 200 130" aria-hidden="true"><rect x="22" y="14" width="72" height="100" rx="4" class="pg"/><rect x="106" y="14" width="72" height="100" rx="4" class="pg"/><g class="ln"><rect x="32" y="30" width="52" height="5"/><rect x="32" y="44" width="46" height="5"/><rect x="32" y="58" width="52" height="5"/><rect x="32" y="72" width="38" height="5"/><rect x="116" y="30" width="52" height="5"/><rect x="116" y="44" width="40" height="5"/><rect x="116" y="58" width="52" height="5"/><rect x="116" y="72" width="48" height="5"/></g><rect x="30" y="42" width="50" height="9" rx="2" class="mk"/><rect x="114" y="56" width="56" height="9" rx="2" class="mk2"/></svg>
-        <p class="e1">PDF를 이 창으로 끌어다 놓으세요</p>
-        <p class="e2">또는 위 드롭다운에서 파일을 고르세요. 폴더를 선택하면 그 안의 PDF가 목록에 나옵니다.</p>
+        <p class="e1">PDF·메일(eml)을 이 창으로 끌어다 놓으세요</p>
+        <p class="e2">또는 위 드롭다운에서 파일을 고르세요. 폴더를 선택하면 그 안의 PDF·메일이 목록에 나옵니다.</p>
         <div class="ebtn"><button class="btn pri b-pick2">${icon('file')}파일 열기</button><button class="btn b-folder2">${icon('folder')}폴더 선택</button><button class="btn ghost b-sample">예시 문서로 체험</button></div>
       </div>
     </div>
@@ -157,7 +158,7 @@ class Pane {
     this.tocEl.onclick = e => this.tocClick(e);
     this.tabbar.addEventListener('click', e => { const x = e.target.closest('[data-x]'); if (x) { const t = this.tabs.find(t => t.id === x.dataset.x); if (t) this.closeTab(t); return; } const b = e.target.closest('[data-tab]'); if (b) this.switchTo(this.tabs.find(t => t.id === b.dataset.tab)); if (e.target.closest('.tadd')) pickFiles(this); });
     this.tabbar.addEventListener('auxclick', e => { const b = e.target.closest('[data-tab]'); if (b && e.button === 1) { const t = this.tabs.find(t => t.id === b.dataset.tab); if (t) this.closeTab(t); } });
-    this.notice.onclick = e => { const a = e.target.closest('[data-n]'); if (!a) return; if (a.dataset.n === 'ocr') ocrDialog(this); else { this.notice.hidden = true; if (this.t) this.t.noticeOff = true; } };
+    this.notice.onclick = e => { const a = e.target.closest('[data-n]'); if (!a) return; const n = a.dataset.n; if (n === 'ocr') ocrDialog(this); else if (n === 'x') { this.notice.hidden = true; if (this.t) this.t.noticeOff = true; } else mailAct(this, n); };
     this.view.addEventListener('scroll', () => this.onScroll(), { passive: true });
     this.view.addEventListener('wheel', e => { if ((e.ctrlKey || e.metaKey) && this.doc) { e.preventDefault(); this.zoomAt(e.deltaY < 0 ? 1.1 : 1 / 1.1, e); } }, { passive: false });
     this.initPinch();
@@ -205,7 +206,8 @@ class Pane {
     return true;
   }
   findTab(e) {
-    return this.tabs.find(t => t.entry && !t.entry.isNew && ((e.native && t.entry.native === e.native) || (e.handle && t.entry.handle === e.handle) || (e.file && t.entry.file === e.file) || (!e.native && !e.handle && e.name === t.entry.name && (e.path || '') === (t.entry.path || '') && !e.bytes)));
+    if (e.mkey) return this.tabs.find(t => t.entry?.mkey === e.mkey);
+    return this.tabs.find(t => t.entry && !t.entry.isNew && !t.entry.mkey && ((e.native && t.entry.native === e.native) || (e.handle && t.entry.handle === e.handle) || (e.file && t.entry.file === e.file) || (!e.native && !e.handle && e.name === t.entry.name && (e.path || '') === (t.entry.path || '') && !e.bytes)));
   }
   switchTo(t) {
     if (!t || t === this.t) return;
@@ -221,6 +223,7 @@ class Pane {
   afterSwitch() {
     const t = this.t;
     this.fname.textContent = t?.doc ? t.name : '파일 선택'; this.fbtn.title = t?.entry ? (t.entry.path || '') + t.name : '파일 선택';
+    $('[data-m="matt"]', this.mmenu).hidden = !MAILS.get(t?.entry?.mailId)?.atts.length;
     this.ptot.textContent = '/ ' + (t?.pages.length || 0);
     this.setDirtyUI(); this.renderTabbar(); this.renderList(); this.renderToc(); this.renderThbar(); this.updZoom(); this.showNotice();
     if (t?.doc) {
@@ -266,10 +269,11 @@ class Pane {
   }
   async open(entry, opts = {}) {
     if (!entry) return null;
+    if (!entry.mkey && isMailName(entry.name)) return openMailEntry(this, entry);
     const ex = this.findTab(entry); if (ex) { this.switchTo(ex); return ex; }
     let t = this.t && !this.t.doc && !this.t.loading ? this.t : this.newTab(entry);
     t.entry = entry; t.loading = true; t.restoreSnap = opts.snap || null; this.renderTabbar();
-    this.showLoad('파일 읽는 중…');
+    this.showLoad(entry.loadMsg || '파일 읽는 중…');
     try {
       const bytes = await readEntry(entry);
       if (!isPdf(bytes)) throw new Error('PDF 형식이 아닙니다');
@@ -724,6 +728,7 @@ class Pane {
     if (m === 'pfwd' || m === 'pback') { const to = this.i + (m === 'pfwd' ? -1 : 1); if (to < 0 || to >= panes.length) toast(panes.length < 2 ? '창이 하나뿐입니다' : `이미 맨 ${to < 0 ? '앞' : '뒤'} 창입니다`); else movePane(this, to); return; }
     if (m === 'closepane') { removePane(this); return; }
     if (m === 'merge') { mergeDialog(this); return; }
+    if (m === 'matt') { const M = MAILS.get(t?.entry?.mailId); if (M) attDialog(M); return; }
     if (!t?.doc) { if (m !== 'close') toast('먼저 파일을 여세요'); return; }
     if (m === 'saveas') this.save(true);
     else if (m === 'undo') this.undo();
@@ -900,6 +905,7 @@ class Pane {
   }
   showNotice() {
     const t = this.t;
+    if (t?.doc && !t.noticeOff && t.entry?.mailId && mailNotice(this, t)) return;
     if (!t?.doc || t.noticeOff || !t.scanned) { this.notice.hidden = true; return; }
     const done = t.ocr.size;
     this.notice.hidden = false;

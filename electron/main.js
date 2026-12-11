@@ -4,7 +4,11 @@ const path = require('path');
 const fs = require('fs');
 const updater = require('./updater');
 
-const isPdf = p => /\.pdf$/i.test(p);
+const isPdf = p => /\.(pdf|eml)$/i.test(p);   // PDF and mail (.eml) files open in the app
+// attachments of a mail: what may be saved, and what may be handed to its own program (documents and pictures only, never programs or scripts)
+const SAVE_OK = /\.(pdf|md|xlsx|csv|txt|eml|hwp|hwpx|hwt|doc|docx|dot|dotx|rtf|odt|ppt|pptx|pps|ppsx|odp|xls|xlsm|ods|jpe?g|png|gif|bmp|tiff?|webp|heic|zip|7z|rar|json|xml|log|ics|dat)$/i;
+const OPEN_OK = /\.(pdf|hwp|hwpx|hwt|doc|docx|dot|dotx|rtf|odt|ppt|pptx|pps|ppsx|odp|xls|xlsx|xlsm|csv|ods|txt|log|md|jpe?g|png|gif|bmp|tiff?|webp|eml)$/i;
+const safeName = n => String(n || '').replace(/[\u0000-\u001f\u007f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').replace(/[\\/:*?"<>|]/g, '_').replace(/^[\s.]+|[\s.]+$/g, '').slice(-180);
 const pdfArgs = (argv, cwd = process.cwd()) => argv.slice(1)
   .filter(a => a && !a.startsWith('-') && isPdf(a))
   .map(a => path.resolve(cwd, a))
@@ -26,7 +30,7 @@ if (!app.requestSingleInstanceLock()) {
     win.focus();
     if (ps.length) win.webContents.send('open-paths', ps);
   });
-  app.whenReady().then(createWindow);
+  app.whenReady().then(() => { createWindow(); cleanTemp(); });
   app.on('window-all-closed', () => app.quit());
 }
 
@@ -77,7 +81,7 @@ async function walk(dir, rel, depth, out) {
 
 ipcMain.handle('pending', () => { const p = pending; pending = []; return p; });
 ipcMain.handle('read', async (e, p) => {
-  if (!isPdf(p)) throw new Error('PDF 파일만 읽을 수 있습니다');
+  if (!isPdf(p)) throw new Error('PDF와 메일(eml) 파일만 읽을 수 있습니다');
   lastDir = path.dirname(p);
   return fs.promises.readFile(p);
 });
@@ -97,7 +101,7 @@ ipcMain.handle('print', e => new Promise(res => {
   catch (err) { res({ ok: false, why: String(err?.message || err) }); }
 }));
 ipcMain.handle('write', async (e, p, data) => {
-  if (!/\.(pdf|md|xlsx|csv|txt)$/i.test(p)) throw new Error('이 형식은 저장할 수 없습니다');
+  if (!SAVE_OK.test(p)) throw new Error('이 형식은 저장할 수 없습니다');
   const tmp = p + '.pdv-tmp';
   await fs.promises.writeFile(tmp, Buffer.from(data));
   await fs.promises.rename(tmp, p);
@@ -105,7 +109,7 @@ ipcMain.handle('write', async (e, p, data) => {
   return true;
 });
 ipcMain.handle('open-dialog', async () => {
-  const r = await dialog.showOpenDialog(win, { title: 'PDF 열기', defaultPath: lastDir || undefined, properties: ['openFile', 'multiSelections'], filters: [{ name: 'PDF', extensions: ['pdf'] }] });
+  const r = await dialog.showOpenDialog(win, { title: 'PDF·메일 열기', defaultPath: lastDir || undefined, properties: ['openFile', 'multiSelections'], filters: [{ name: 'PDF·메일', extensions: ['pdf', 'eml'] }, { name: 'PDF', extensions: ['pdf'] }, { name: '메일 (eml)', extensions: ['eml'] }] });
   if (!r.canceled && r.filePaths[0]) lastDir = path.dirname(r.filePaths[0]);
   return r.canceled ? [] : r.filePaths;
 });
@@ -123,3 +127,38 @@ ipcMain.handle('scan-folder', async (e, dir) => {
   lastDir = dir;
   return { dir, name: path.basename(dir) || dir, files };
 });
+
+// mail attachments: save several into a folder (never over an existing file), or open one in the program Windows uses for it
+ipcMain.handle('save-into', async (e, dir, name, data) => {
+  const n = safeName(name);
+  if (!n || !SAVE_OK.test(n)) throw new Error('이 형식은 저장할 수 없습니다');
+  if (!(await fs.promises.stat(dir)).isDirectory()) throw new Error('폴더가 아닙니다');
+  const ext = path.extname(n), base = n.slice(0, n.length - ext.length);
+  let p = path.join(dir, n);
+  for (let k = 2; k < 1000 && fs.existsSync(p); k++) p = path.join(dir, `${base} (${k})${ext}`);
+  await fs.promises.writeFile(p, Buffer.from(data), { flag: 'wx' });
+  lastDir = dir;
+  return p;
+});
+const tempRoot = () => path.join(app.getPath('temp'), 'PDFDualViewer');
+ipcMain.handle('open-temp', async (e, name, data) => {
+  const n = safeName(name);
+  if (!n || !OPEN_OK.test(n)) throw new Error('이 형식은 열 수 없습니다');
+  const dir = path.join(tempRoot(), 'att-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6));
+  await fs.promises.mkdir(dir, { recursive: true });
+  const p = path.join(dir, n);
+  await fs.promises.writeFile(p, Buffer.from(data));
+  const err = await shell.openPath(p);
+  if (err) throw new Error(err);
+  return true;
+});
+// attachments opened in other programs are copied to the temp folder: remove the ones older than two days
+async function cleanTemp() {
+  try {
+    for (const d of await fs.promises.readdir(tempRoot(), { withFileTypes: true })) {
+      if (!d.isDirectory() || !d.name.startsWith('att-')) continue;
+      const p = path.join(tempRoot(), d.name);
+      if (Date.now() - (await fs.promises.stat(p)).mtimeMs > 2 * 864e5) await fs.promises.rm(p, { recursive: true, force: true }).catch(() => { });
+    }
+  } catch { }
+}

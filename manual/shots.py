@@ -18,7 +18,7 @@ async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch(executable_path='/usr/bin/google-chrome')
         ctx = await b.new_context(viewport={'width': W, 'height': H}, device_scale_factor=DSF, locale='ko-KR')
-        await ctx.add_init_script("window.showOpenFilePicker=undefined; window.showDirectoryPicker=undefined; if(!sessionStorage.k){localStorage.clear();sessionStorage.k=1}")
+        await ctx.add_init_script("window.showOpenFilePicker=undefined; window.showDirectoryPicker=undefined; if(!sessionStorage.k){localStorage.clear();sessionStorage.k=1;localStorage.setItem('pdv.pmode','true')}")   # the manual shows the patent-mode tool band
         pg = await ctx.new_page(); errs = []
         pg.on('pageerror', lambda e: errs.append('PE ' + str(e)))
 
@@ -248,6 +248,33 @@ async def main():
         await pg.click('[data-lay=f]'); await pg.wait_for_timeout(800)
         e = await pg.evaluate("(()=>{const r=PDV.panes[PDV.panes.length-1].el.querySelector('.drop').getBoundingClientRect();return {x:r.left,y:r.top,w:r.width,h:r.height}})()")
         await shot('empty', {'x': e['x'] - 40, 'y': e['y'] - 30, 'w': e['w'] + 80, 'h': e['h'] + 60})
+
+        # --- mail (.eml): body in pane 1, PDF·picture attachments as cards, then a hwpx preview and the attachment list
+        c3 = await b.new_context(viewport={'width': W, 'height': H}, device_scale_factor=DSF, locale='ko-KR')
+        await c3.add_init_script("window.showOpenFilePicker=undefined; window.showDirectoryPicker=undefined; localStorage.setItem('pdv.seen','true'); localStorage.setItem('pdv.pmode','true')")
+        p3 = await c3.new_page(); p3.on('pageerror', lambda e: errs.append('PE mail ' + str(e)))
+        await p3.goto(URL); await p3.wait_for_timeout(2500)
+        await p3.add_style_tag(content='#toast{display:none!important}')
+        async with p3.expect_file_chooser() as fc:
+            await p3.click('section.pane:nth-of-type(1) .b-pick2')
+        await (await fc.value).set_files(os.path.join(ROOT, 't/mail/견적요청_첨부여러개.eml'))
+        async def idle(pgx):
+            for _ in range(120):
+                await pgx.wait_for_timeout(400)
+                if not await pgx.evaluate("PDV.panes.some(P => !P.loadEl.hidden)"): break
+            await pgx.wait_for_timeout(1200)
+        await idle(p3)
+        await p3.evaluate("(() => { const M = [...PDV.MAILS.values()][0]; return PDV.openAtts(M, M.atts.filter(a => /hwpx$/.test(a.name))); })()"); await idle(p3)
+        await p3.evaluate("(() => { const P = PDV.panes.find(q => q.t?.entry?.kind === 'hwp'); document.querySelector(`#fstrip .fs-c[data-ps=\"${P.i}\"]`).click(); })()"); await p3.wait_for_timeout(1500)
+        await p3.evaluate("document.querySelector('#fstrip .fs-prev')?.scrollIntoView({ block: 'end' })"); await p3.wait_for_timeout(400)
+        async def R3(sel): return await p3.evaluate("s=>{const e=document.querySelector(s); if(!e) return null; const r=e.getBoundingClientRect(); return {x:r.left,y:r.top,w:r.width,h:r.height}}", sel)
+        pg_keep = pg; pg = p3
+        top = (await R3('section.pane'))['y']
+        await shot('mail', {'x': 0, 'y': top, 'w': W, 'h': H - top}, [(1, await R3('section.pane:nth-of-type(1) .notice [data-n=matt]'), 'l'), (2, await R3('#fstrip .fs-c[data-ps="1"] .fs-kind'), 'r'), (3, await R3('#fstrip .fs-prev'), 'r')])
+        await p3.click('section.pane:nth-of-type(1) .notice [data-n=matt]'); await p3.wait_for_timeout(500)
+        d = await R3('#dlg')
+        await shot('mailatt', {'x': d['x'] - 10, 'y': d['y'] - 10, 'w': d['w'] + 20, 'h': d['h'] + 20})
+        await p3.keyboard.press('Escape'); pg = pg_keep; await c3.close()
 
         # shortcuts shown in the app's help
         await pg.click('#b-help'); await pg.wait_for_timeout(300)
