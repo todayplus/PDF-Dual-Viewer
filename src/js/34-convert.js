@@ -148,6 +148,14 @@ async function imagePdf(u8, name, mime, meta) {
   finally { bm.close(); }
 }
 
+/* a picture opened from a file, folder, drop or share: shown as a PDF made from it (TIFF: every page),
+   marks are saved into a new PDF next to it — the picture itself is never overwritten (canOverwrite) */
+function imageEntry(e) {
+  const src = { ...e };
+  return { ...e, bytes: undefined, img: true, kind: 'img', orig: src, loadMsg: '그림을 PDF 쪽으로 바꾸는 중…',
+    make: async () => { const u8 = await readEntry(src); return imagePdf(u8, e.name, MIME_OF[extOf(e.name)] || '', { title: e.name, id: await contentId('img', e.name, u8) }); } };
+}
+
 /* ---------- XML helpers (namespace prefixes vary between writers, so match on local names) ---------- */
 const xmlOf = s => new DOMParser().parseFromString(s, 'application/xml');
 const kidsOf = (el, n) => el ? [...el.children].filter(c => c.localName === n) : [];

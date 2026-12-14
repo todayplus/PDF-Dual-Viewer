@@ -1,7 +1,9 @@
 /* ---------- 메일(.eml) 열기: 본문은 PDF로 바꿔 창(카드)에, PDF·그림 첨부는 새 카드로, 문서 첨부는 첨부 목록에서 골라 미리보기 ---------- */
 const MAILS = new Map(); let MAILSEQ = 0;
 const isMailName = n => /\.eml$/i.test(String(n || ''));
-const isDocName = n => /\.(pdf|eml)$/i.test(String(n || ''));
+const IMG_EXT = 'jpe?g|jfif|png|gif|bmp|webp|tiff?';   // pictures open as a PDF made from them (34-convert imagePdf)
+const isImgName = n => new RegExp(`\\.(${IMG_EXT})$`, 'i').test(String(n || ''));
+const isDocName = n => /\.(pdf|eml)$/i.test(String(n || '')) || isImgName(n);
 // file types the Windows app may hand to their own program (never scripts or programs)
 const NATIVE_OPEN_RE = /\.(pdf|hwp|hwpx|hwt|doc|docx|dot|dotx|rtf|odt|ppt|pptx|pps|ppsx|odp|xls|xlsx|xlsm|csv|ods|txt|log|md|jpe?g|png|gif|bmp|tiff?|webp|eml)$/i;
 const MIME_EXT = { 'application/pdf': '.pdf', 'image/jpeg': '.jpg', 'image/png': '.png', 'image/gif': '.gif', 'image/bmp': '.bmp', 'image/webp': '.webp', 'image/tiff': '.tif', 'text/plain': '.txt', 'text/html': '.html', 'text/csv': '.csv', 'message/rfc822': '.eml', 'text/calendar': '.ics', 'application/zip': '.zip' };

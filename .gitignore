@@ -9,3 +9,10 @@ t/*.png
 .DS_Store
 t/mail/out/
 __pycache__/
+t/img/out/
+t/img/*.jpg
+t/img/*.png
+t/img/*.gif
+t/img/*.bmp
+t/img/*.webp
+t/img/*.tif
