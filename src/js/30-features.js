@@ -621,10 +621,14 @@ async function ocrWorker(langs) {
 }
 async function ocrPage(t, i, w, quality) {
   const p = t.pages[i], base = p.proxy.getViewport({ scale: 1, rotation: p.proxy.rotate });
-  const sc = Math.min(quality === 'high' ? 3.3 : 2.4, 4600 / Math.max(base.width, base.height));
+  await pageIsScan(p).catch(() => { });
+  // a low-resolution picture (screenshot, phone capture: long side ≤ 3000 px) is read at 1.5–2× its own pixels — tiny screen text needs it;
+  // big scans keep the usual scale
+  const ppt = p.ptpx > 0 ? 1 / Math.sqrt(p.ptpx) : 0, own = ppt && Math.max(base.width, base.height) * ppt <= 3000 ? (quality === 'high' ? 2 : 1.5) * ppt : 0;
+  const sc = Math.min(Math.max(quality === 'high' ? 3.3 : 2.4, own), 4600 / Math.max(base.width, base.height));
   const vp = p.proxy.getViewport({ scale: sc, rotation: p.proxy.rotate });
   const cv = document.createElement('canvas'); cv.width = Math.ceil(vp.width); cv.height = Math.ceil(vp.height);
-  const ctx = cv.getContext('2d', { alpha: false }); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
+  const ctx = hiq(cv.getContext('2d', { alpha: false })); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
   await p.proxy.render({ canvasContext: ctx, viewport: vp, annotationMode: pdfjsLib.AnnotationMode.DISABLE }).promise;
   const { data } = await w.recognize(cv, {}, { blocks: true, text: false });
   cv.width = cv.height = 0;

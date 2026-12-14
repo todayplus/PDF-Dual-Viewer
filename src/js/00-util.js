@@ -4,6 +4,7 @@ const PL = globalThis.PDFLib;
 const AUTHOR = 'PDF 듀얼뷰어';
 const GAP = 12;
 const MAX_PX = 16e6;
+const hiq = ctx => { ctx.imageSmoothingQuality = 'high'; return ctx; };   // pictures drawn with the better resampler (pdf.js leaves the quality alone)
 const NATIVE = window.pdvNative || null;
 // lay the invisible text layer out in fonts metrically compatible with the PDF base fonts, so marks line up with the glyphs
 try {

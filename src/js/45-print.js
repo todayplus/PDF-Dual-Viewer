@@ -21,7 +21,7 @@ async function printImage(Q, t, i, dpi, withHl) {
   const vp = Q.vpOf(t, i, s);
   let cv = document.createElement('canvas'); cv.width = Math.round(vp.width); cv.height = Math.round(vp.height);
   const ctx = cv.getContext('2d', { alpha: false }); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
-  await p.proxy.render({ canvasContext: ctx, viewport: vp, intent: 'print' }).promise;
+  await p.proxy.render({ canvasContext: hiq(ctx), viewport: vp, intent: 'print' }).promise;
   if (withHl) {
     const list = t.hls.filter(h => h.page === i);
     if (list.length) {

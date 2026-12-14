@@ -88,7 +88,7 @@ async function encodePixels(rgba, W, H) {
 /* ---------- pages → PDF: picture of the page + invisible text (3 Tr) in the glyphless font ----------
    page: { w, h (pt), img: {width,height,cs,bpc,data} | {jpeg, width, height}, texts: [{ s, x, base, w, size } in pt from the top-left] } */
 async function makePdf(pages, meta = {}) {
-  const { PDFDocument, PDFName, PDFString, PDFHexString } = PL;
+  const { PDFDocument, PDFName, PDFString, PDFHexString, PDFBool } = PL;
   const pd = await PDFDocument.create({ updateMetadata: false }), C = pd.context;
   const when = meta.date instanceof Date && !isNaN(meta.date) ? meta.date : new Date();
   pd.setCreator(AUTHOR); pd.setProducer(AUTHOR); pd.setCreationDate(when); pd.setModificationDate(when);
@@ -122,8 +122,9 @@ async function makePdf(pages, meta = {}) {
     let cs = '';
     if (p.img) {
       let ref;
-      if (p.img.jpeg) ref = (await pd.embedJpg(p.img.jpeg)).ref;
-      else ref = C.register(C.stream(p.img.data, { Type: 'XObject', Subtype: 'Image', Width: p.img.width, Height: p.img.height, ColorSpace: p.img.cs, BitsPerComponent: p.img.bpc, Filter: 'FlateDecode' }));
+      // /Interpolate: enlarged on screen (high zoom, small screenshot) the picture is smoothed instead of drawn as blocks
+      if (p.img.jpeg) { const im = await pd.embedJpg(p.img.jpeg); await im.embed(); ref = im.ref; C.lookup(ref)?.dict?.set(PDFName.of('Interpolate'), PDFBool.True); }
+      else ref = C.register(C.stream(p.img.data, { Type: 'XObject', Subtype: 'Image', Width: p.img.width, Height: p.img.height, ColorSpace: p.img.cs, BitsPerComponent: p.img.bpc, Filter: 'FlateDecode', Interpolate: true }));
       page.node.setXObject(PDFName.of('Im0'), ref);
       cs += `q ${f(p.w)} 0 0 ${f(p.h)} 0 0 cm /Im0 Do Q\n`;
     }
