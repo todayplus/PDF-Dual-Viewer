@@ -106,10 +106,13 @@ function exifOrient(u8, t) {
   } catch { }
   return 1;
 }
+/* page size of a picture: its paper size when the dpi says so (a scan or drawing: 72–600 dpi, 3–33 in long side);
+   otherwise 1 px = 1 CSS px, big pictures shrunk to an A4 long side but never below 1 pt per 4 px,
+   so the highest zoom (600%) still shows every pixel of the picture at least twice as large */
 function imgPageSize(w, h, dpi) {
-  if (dpi >= 50 && dpi <= 2400) { const pw = w * 72 / dpi, ph = h * 72 / dpi; if (Math.max(pw, ph) >= 100 && Math.max(pw, ph) <= 2400) return [pw, ph]; }
-  const s = Math.max(w, h) > 1123 ? 842 / Math.max(w, h) : CSS_PT;
-  return [w * s, h * s];
+  if (dpi >= 72 && dpi <= 600) { const pw = w * 72 / dpi, ph = h * 72 / dpi; if (Math.max(pw, ph) >= 216 && Math.max(pw, ph) <= 2400) return [pw, ph]; }
+  const m = Math.max(w, h), s = m > 1123 ? Math.max(842 / m, 0.25) : CSS_PT, k = Math.min(1, 14000 / (m * s));   // PDF pages stop at 200 in
+  return [w * s * k, h * s * k];
 }
 async function canvasPage(src, w, h, dpi, lossless) {
   const sc = Math.min(1, Math.sqrt(16e6 / (w * h))), W = Math.max(1, Math.round(w * sc)), H = Math.max(1, Math.round(h * sc));

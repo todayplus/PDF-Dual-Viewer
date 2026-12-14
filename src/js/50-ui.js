@@ -331,7 +331,7 @@ async function stripImg(P, box) {
     const d = Math.min(2, window.devicePixelRatio || 1), v1 = P.vpOf(t, i, 1), vp = P.vpOf(t, i, W / v1.width);
     const cv = document.createElement('canvas'); cv.width = Math.round(vp.width * d); cv.height = Math.round(vp.height * d);
     c = { key, cv }; FS.img.set(t, c);
-    c.p = t.pages[i].proxy.render({ canvasContext: cv.getContext('2d', { alpha: false }), viewport: vp, transform: [d, 0, 0, d, 0, 0] }).promise.catch(() => { });
+    c.p = t.pages[i].proxy.render({ canvasContext: hiq(cv.getContext('2d', { alpha: false })), viewport: vp, transform: [d, 0, 0, d, 0, 0] }).promise.catch(() => { });
   }
   await c.p;
   if (FS.img.get(t) !== c || !box.isConnected) return;
