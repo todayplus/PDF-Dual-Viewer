@@ -4,7 +4,8 @@ const path = require('path');
 const fs = require('fs');
 const updater = require('./updater');
 
-const isPdf = p => /\.(pdf|eml)$/i.test(p);   // PDF and mail (.eml) files open in the app
+const IMG_EXTS = ['jpg', 'jpeg', 'jfif', 'png', 'gif', 'bmp', 'webp', 'tif', 'tiff'];
+const isPdf = p => /\.(pdf|eml|jpe?g|jfif|png|gif|bmp|webp|tiff?)$/i.test(p);   // PDF, mail (.eml) and pictures open in the app
 // attachments of a mail: what may be saved, and what may be handed to its own program (documents and pictures only, never programs or scripts)
 const SAVE_OK = /\.(pdf|md|xlsx|csv|txt|eml|hwp|hwpx|hwt|doc|docx|dot|dotx|rtf|odt|ppt|pptx|pps|ppsx|odp|xls|xlsm|ods|jpe?g|png|gif|bmp|tiff?|webp|heic|zip|7z|rar|json|xml|log|ics|dat)$/i;
 const OPEN_OK = /\.(pdf|hwp|hwpx|hwt|doc|docx|dot|dotx|rtf|odt|ppt|pptx|pps|ppsx|odp|xls|xlsx|xlsm|csv|ods|txt|log|md|jpe?g|png|gif|bmp|tiff?|webp|eml)$/i;
@@ -81,7 +82,7 @@ async function walk(dir, rel, depth, out) {
 
 ipcMain.handle('pending', () => { const p = pending; pending = []; return p; });
 ipcMain.handle('read', async (e, p) => {
-  if (!isPdf(p)) throw new Error('PDF와 메일(eml) 파일만 읽을 수 있습니다');
+  if (!isPdf(p)) throw new Error('PDF·메일(eml)·그림 파일만 읽을 수 있습니다');
   lastDir = path.dirname(p);
   return fs.promises.readFile(p);
 });
@@ -109,7 +110,7 @@ ipcMain.handle('write', async (e, p, data) => {
   return true;
 });
 ipcMain.handle('open-dialog', async () => {
-  const r = await dialog.showOpenDialog(win, { title: 'PDF·메일 열기', defaultPath: lastDir || undefined, properties: ['openFile', 'multiSelections'], filters: [{ name: 'PDF·메일', extensions: ['pdf', 'eml'] }, { name: 'PDF', extensions: ['pdf'] }, { name: '메일 (eml)', extensions: ['eml'] }] });
+  const r = await dialog.showOpenDialog(win, { title: 'PDF·메일·그림 열기', defaultPath: lastDir || undefined, properties: ['openFile', 'multiSelections'], filters: [{ name: 'PDF·메일·그림', extensions: ['pdf', 'eml', ...IMG_EXTS] }, { name: 'PDF', extensions: ['pdf'] }, { name: '메일 (eml)', extensions: ['eml'] }, { name: '그림 (jpg·png·tif 등)', extensions: IMG_EXTS }] });
   if (!r.canceled && r.filePaths[0]) lastDir = path.dirname(r.filePaths[0]);
   return r.canceled ? [] : r.filePaths;
 });
