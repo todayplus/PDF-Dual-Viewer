@@ -16,3 +16,4 @@ t/img/*.gif
 t/img/*.bmp
 t/img/*.webp
 t/img/*.tif
+t/out/

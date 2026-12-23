@@ -30,7 +30,7 @@ function hidePops() {
     if (c && selId === c.h.id) { selId = null; if (c.P.t) { c.P.drawHls(c.P.t, c.h.page); c.P.renderList(); } }
   }
 }
-function closeMenus() { panes.forEach(p => { p.closeMenu(); p.mmenu.hidden = true; }); togglePatMenu(false); }
+function closeMenus() { panes.forEach(p => { p.closeMenu(); p.mmenu.hidden = true; }); togglePatMenu(false); hideCardMenu(); }
 /* ---------- 특허 업무 모드: 특허 도구를 위쪽 띠에 펼치고 특허 용어로 표시 (끄면 '특허 도구' 메뉴 안으로) ---------- */
 const PM_ATTR = { t: 'title', a: 'aria-label', ph: 'placeholder' };
 function applyPMode(root = document) {
@@ -308,6 +308,55 @@ function showRight(P) {
   S.fpane = P; LS.set('fpane', P.i); applyLayout();
   if (S.sync && P.doc && panes[0].doc) requestAnimationFrame(() => P.follow(panes[0]));
 }
+/* ---------- right-click (long-press on phones) menu on a card of the right list: close it like a tab ---------- */
+function cardMenu(P, x, y) {
+  const m = $('#cardmenu'), list = panes.slice(1), ts = P.tabs.filter(t => t.doc), t = P.t?.doc ? P.t : null, last = S.closed[0];
+  const others = list.filter(q => q !== P);
+  const it = (a, b, s = '') => `<button data-cm="${a}" role="menuitem"><span><b>${b}</b>${s ? `<small>${s}</small>` : ''}</span></button>`;
+  m.innerHTML = `<p class="pm-h">창 ${P.i + 1} · ${t ? esc(t.name) : '빈 창'}</p>`
+    + (t ? it('doc', ts.length > 1 ? '이 탭 닫기' : '이 문서 닫기', ts.length > 1 ? `이 창의 다른 탭 ${ts.length - 1}개는 남습니다` : list.length > 1 ? '카드도 함께 없어집니다' : '마지막 카드는 빈 창으로 남깁니다')
+      : it('pane', '빈 창 닫기', '카드를 없앱니다'))
+    + (ts.length > 1 ? it('pane', `이 창 닫기 (탭 ${ts.length}개 모두)`) : '')
+    + (others.length ? it('others', '다른 카드 모두 닫기', `이 카드만 남기고 ${others.length}개를 닫습니다`) : '')
+    + (last ? '<hr>' + it('undo', '닫은 문서 다시 열기', esc(last.name)) : '');
+  m._P = P; m.hidden = false;
+  m.style.left = Math.max(8, Math.min(x, innerWidth - m.offsetWidth - 8)) + 'px';
+  m.style.top = Math.max(8, Math.min(y, innerHeight - m.offsetHeight - 8)) + 'px';
+  m.querySelector('button')?.focus({ preventScroll: true });
+}
+function hideCardMenu() { const m = $('#cardmenu'); if (m && !m.hidden) { m.hidden = true; m._P = null; } }
+async function closeCard(P, what) {
+  if (!panes.includes(P) || P === panes[0]) return;
+  const F = S.fpane, A = panes[S.active];
+  // an emptied card goes away; the last one stays as an empty window that takes the next document
+  const drop = async Q => {
+    if (!panes.includes(Q) || Q === panes[0] || Q.tabs.some(t => t.doc) || (panes.length <= 2 && what !== 'pane')) return;
+    await removePane(Q);
+    S.closed.forEach(r => { if (r.pane === Q) r.pi = MAXP; });      // reopening brings the card back instead of a tab in another window
+    saveClosed();
+  };
+  const back = () => {                                                // keep what was on the right, unless that card was closed
+    if (panes.includes(F) && F !== S.fpane) showRight(F);
+    if (panes.includes(A)) setActive(A.i);
+  };
+  if (what === 'undo') { if (S.closed[0]) await restoreClosed([S.closed[0]]); return; }
+  if (what === 'doc') {
+    const t = P.t, nm = t?.name; if (!t?.doc) return;
+    if (!(await P.closeTab(t))) return;
+    await drop(P); back();
+    toast(`${nm}을(를) 닫았습니다 — 카드를 오른쪽 클릭하면 다시 열 수 있습니다`, 2800);
+  } else if (what === 'pane') {
+    const ts = P.tabs.filter(t => t.doc);
+    if (ts.length && !(await closeTabs(ts, '탭'))) return;
+    await drop(P); back();
+  } else if (what === 'others') {
+    const qs = panes.slice(1).filter(q => q !== P), ts = qs.flatMap(q => q.tabs.filter(t => t.doc));
+    if (ts.length && !(await closeTabs(ts, '문서'))) return;
+    for (const q of qs) await drop(q);
+    showRight(P); setActive(A === panes[0] ? 0 : P.i);
+  }
+  renderStrip();
+}
 function stripChanged() { if (S.layout !== 'f' || $('#fstrip')?.hidden) return; clearTimeout(FS.t); FS.t = setTimeout(renderStrip, 250); }
 function renderStrip() {
   const st = $('#fstrip'); if (!st || st.hidden) return;
@@ -315,7 +364,7 @@ function renderStrip() {
   st.innerHTML = `<div class="fs-h">다른 창 <b>${list.length}</b><span>누르면 오른쪽에 보기 · 끌어서 순서 바꾸기</span></div>` + list.map(P => {
     const t = P.t, ok = !!t?.doc, nt = P.tabs.filter(x => x.doc).length, ke = ok && t.entry?.kind;
     const kb = ke ? `<span class="fs-kind k-${ke}">${esc(KIND_LABEL[ke] || '')}</span>${t.entry.prev ? '<span class="fs-prev" title="서식을 단순화한 미리보기">미리보기</span>' : ''}` : '';
-    return `<button class="fs-c${P === F ? ' on' : ''}" data-ps="${P.i}" title="창 ${P.i + 1}${ok ? ' · ' + esc(t.name) : ' (빈 창)'}${P === F ? ' — 지금 오른쪽에 보는 중' : ' — 누르면 오른쪽에 표시'}">`
+    return `<button class="fs-c${P === F ? ' on' : ''}" data-ps="${P.i}" title="창 ${P.i + 1}${ok ? ' · ' + esc(t.name) : ' (빈 창)'}${P === F ? ' — 지금 오른쪽에 보는 중' : ' — 누르면 오른쪽에 표시'} · 오른쪽 클릭: 닫기">`
       + `<span class="fs-top"><span class="xp-pno${P.i === S.active ? ' on' : ''}">${P.i + 1}</span>${kb}${P === F ? '<span class="fs-now">보는 중</span>' : ''}${nt > 1 ? `<span class="fs-tabs">탭 ${nt}</span>` : ''}</span>`
       + `<span class="fs-img" data-k="${P.i}">${ok ? '' : icon('file')}</span><span class="fs-nm">${ok ? esc(t.name.replace(/\.pdf$/i, '')) : '빈 창'}</span>`
       + (ok ? `<span class="fs-pg">${t.cur + 1} / ${t.pages.length}쪽${t.dirty ? '<i class="tdot" title="저장하지 않은 표시"></i>' : ''}</span>` : '') + '</button>';
@@ -508,6 +557,19 @@ function init() {
   $('#b-terms').onclick = () => $('#termpanel').hidden ? openTermPanel() : closeTermPanel();
   $('#b-table').onclick = () => tableDialog(0);
   $('#b-patent').onclick = () => togglePatMenu();
+  $('#fstrip').addEventListener('contextmenu', e => {
+    const c = e.target.closest('.fs-c[data-ps]'); if (!c) return;
+    e.preventDefault(); const P = panes[+c.dataset.ps]; if (!P) return;
+    const r = c.getBoundingClientRect(), kb = !e.clientX && !e.clientY;   // menu key / Shift+F10: next to the card
+    cardMenu(P, kb ? r.left - 8 : e.clientX, kb ? r.top + 8 : e.clientY);
+  });
+  $('#cardmenu').onclick = e => { const b = e.target.closest('[data-cm]'), P = $('#cardmenu')._P; if (!b || !P) return; hideCardMenu(); closeCard(P, b.dataset.cm); };
+  $('#cardmenu').addEventListener('keydown', e => {
+    const bs = $$('#cardmenu button'), k = bs.indexOf(document.activeElement);
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); hideCardMenu(); }
+    else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); bs[(k + (e.key === 'ArrowDown' ? 1 : -1) + bs.length) % bs.length]?.focus(); }
+  });
+  $('#fstrip').addEventListener('scroll', hideCardMenu, { passive: true }); addEventListener('resize', hideCardMenu); addEventListener('blur', hideCardMenu);
   $('#patmenu').onclick = e => { const b = e.target.closest('[data-pm]'); if (!b) return; togglePatMenu(false); const a = b.dataset.pm, P = panes[S.active];
     if (a === 'terms') $('#b-terms').click(); else if (a === 'table') $('#b-table').click(); else if (a === 'jump') { if (P?.doc) { P.pnum.focus(); P.pnum.select(); } else toast('먼저 문서를 여세요'); } };
   $('#pm-on').onchange = e => setPMode(e.target.checked);
@@ -553,6 +615,7 @@ function init() {
     if (!e.target.closest('.fsel')) panes.forEach(p => p.closeMenu());
     if (!e.target.closest('.more')) panes.forEach(p => { p.mmenu.hidden = true; });
     if (!e.target.closest('#patmenu, #b-patent')) togglePatMenu(false);
+    if (!e.target.closest('#cardmenu')) hideCardMenu();
     if (!e.target.closest('.pop') && !e.target.closest('.view')) hidePops();
   }, true);
   // text selection helper ported from PDF.js TextLayerBuilder: keeps drags over blank areas from jumping
