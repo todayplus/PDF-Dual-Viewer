@@ -159,6 +159,34 @@ function imageEntry(e) {
     make: async () => { const u8 = await readEntry(src); return imagePdf(u8, e.name, MIME_OF[extOf(e.name)] || '', { title: e.name, id: await contentId('img', e.name, u8) }); } };
 }
 
+/* an HTML page opened from a file, folder or drop: shown as a PDF made from it; marks go into a new PDF, the page is never overwritten.
+   Windows app: Chromium prints the page itself (its styles, pictures next to it and scripts all show, real text).
+   Browser: the app lays it out without scripts or outside files (like an HTML mail attachment). */
+function htmlEntry(e) {
+  const src = { ...e };
+  return { ...e, bytes: undefined, conv: true, kind: 'html', orig: src, loadMsg: 'HTML을 PDF 쪽으로 바꾸는 중…',
+    make: () => htmlFilePdf(src) };
+}
+async function htmlFilePdf(e) {
+  const u8 = await readEntry(e), id = await contentId('html', e.name, u8), title = e.name.replace(/\.html?$/i, '');
+  if (NATIVE?.htmlPdf && e.native) {
+    try { return await restampPdf(new Uint8Array(await NATIVE.htmlPdf(e.native)), { id, title }); }
+    catch (er) { console.warn('html-pdf', er); }      // falls back to the app's own layout below
+  }
+  const spec = htmlSpec(u8);
+  if (spec.blocked) setTimeout(() => toast(`${e.name}: HTML 파일 밖에 있는 그림 ${spec.blocked}개는 표시하지 않았습니다${NATIVE ? '' : ' (윈도우 앱에서는 보입니다)'}`, 3600), 600);
+  return sheetPdf(spec, { title, id });
+}
+/* a PDF made elsewhere (Chromium print): fixed file ID from its source, so marks and OCR come back on the next open */
+async function restampPdf(u8, { id, title }) {
+  const { PDFDocument, PDFHexString } = PL;
+  const pd = await PDFDocument.load(u8, { updateMetadata: false });
+  if (title) pd.setTitle(title);
+  pd.setProducer('PDF 듀얼뷰어'); pd.setCreationDate(new Date(0)); pd.setModificationDate(new Date(0));
+  pd.context.trailerInfo.ID = pd.context.obj([PDFHexString.of(id), PDFHexString.of(id)]);
+  return pd.save({ useObjectStreams: false });
+}
+
 /* ---------- XML helpers (namespace prefixes vary between writers, so match on local names) ---------- */
 const xmlOf = s => new DOMParser().parseFromString(s, 'application/xml');
 const kidsOf = (el, n) => el ? [...el.children].filter(c => c.localName === n) : [];

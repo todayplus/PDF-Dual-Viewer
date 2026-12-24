@@ -369,7 +369,7 @@ function renderStrip() {
       + `<span class="fs-img" data-k="${P.i}">${ok ? '' : icon('file')}</span><span class="fs-nm">${ok ? esc(t.name.replace(/\.pdf$/i, '')) : '빈 창'}</span>`
       + (ok ? `<span class="fs-pg">${t.cur + 1} / ${t.pages.length}쪽${t.dirty ? '<i class="tdot" title="저장하지 않은 표시"></i>' : ''}</span>` : '') + '</button>';
   }).join('') + (panes.length < MAXP
-    ? `<button class="fs-add" type="button" title="PDF·메일(eml)·그림을 끌어다 놓거나 눌러서 새 창으로 열기">${icon('plus')}<b>PDF 추가</b><span>끌어다 놓거나 눌러서 새 창으로</span></button>`
+    ? `<button class="fs-add" type="button" title="PDF·메일(eml)·그림·HTML을 끌어다 놓거나 눌러서 새 창으로 열기">${icon('plus')}<b>PDF 추가</b><span>끌어다 놓거나 눌러서 새 창으로</span></button>`
     : `<div class="fs-add full"><b>창 ${MAXP}개 (최대)</b><span>카드 위에 놓으면 그 창에 탭으로 열립니다</span></div>`);
   for (const P of list) if (P.t?.doc) stripImg(P, $(`.fs-img[data-k="${P.i}"]`, st));
 }

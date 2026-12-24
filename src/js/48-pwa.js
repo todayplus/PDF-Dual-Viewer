@@ -89,11 +89,11 @@ async function takeShared() {
     for (const k of await c.keys()) {
       const r = await c.match(k); if (!r) continue;
       const name = decodeURIComponent(r.headers.get('x-name') || '공유.pdf');
-      es.push({ name, file: new File([await r.blob()], name, { type: isMailName(name) ? 'message/rfc822' : MIME_OF[extOf(name)] || 'application/pdf' }) });
+      es.push({ name, file: new File([await r.blob()], name, { type: isMailName(name) ? 'message/rfc822' : isHtmlName(name) ? 'text/html' : MIME_OF[extOf(name)] || 'application/pdf' }) });
       await c.delete(k);
     }
     const pdfs = es.filter(e => isDocName(e.name) || e.file.type === 'application/pdf');
-    if (!pdfs.length) { toast('공유받은 PDF·메일·그림이 없습니다'); return; }
+    if (!pdfs.length) { toast('공유받은 PDF·메일·그림·HTML이 없습니다'); return; }
     openList(panes.find(q => !q.doc && !q.t?.loading) || panes[S.active], pdfs);
   } catch (e) { console.warn(e); toast('공유받은 파일을 열지 못했습니다'); }
 }

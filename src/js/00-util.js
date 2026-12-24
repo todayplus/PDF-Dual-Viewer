@@ -27,7 +27,7 @@ const isPdf = b => { const s = String.fromCharCode(...b.subarray(0, Math.min(102
 const compactMap = s => { let o = ''; const m = []; for (let k = 0; k < s.length; k++) { const ch = s[k]; if (/\s/.test(ch)) continue; const lo = ch.toLowerCase(); o += lo.length === 1 ? lo : ch; m.push(k); } return [o, m]; };
 const compact = s => compactMap(String(s || ''))[0];
 const baseName = p => String(p).split(/[\\/]/).pop();
-const stem = n => String(n).replace(/\.(pdf|jpe?g|jfif|png|gif|bmp|webp|tiff?)$/i, '');
+const stem = n => String(n).replace(/\.(pdf|jpe?g|jfif|png|gif|bmp|webp|tiff?|html?)$/i, '');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function pool(n, k, fn) { let next = 0; const run = async () => { while (next < n) { const i = next++; await fn(i); } }; await Promise.all(Array.from({ length: Math.min(k, n) }, run)); }
 function itemAt(st, off) { let lo = 0, hi = st.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (st[m] <= off) lo = m; else hi = m - 1; } return Math.max(0, lo); }
@@ -115,7 +115,7 @@ async function readEntry(e) {
   if (!file) throw new Error('파일을 찾을 수 없습니다');
   return new Uint8Array(await file.arrayBuffer());
 }
-const canOverwrite = e => !!(e && !e.isNew && !e.img && (e.native || e.handle?.createWritable));   // a picture is never overwritten with a PDF
+const canOverwrite = e => !!(e && !e.isNew && !e.img && !e.conv && (e.native || e.handle?.createWritable));   // a picture or HTML page is never overwritten with a PDF
 async function overwrite(e, data) {
   if (e.native) return NATIVE.write(e.native, data);
   if (!(await perm(e.handle, 'readwrite'))) throw new Error('파일 쓰기 권한이 없습니다');
