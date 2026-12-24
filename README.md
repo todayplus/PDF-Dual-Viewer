@@ -1,4 +1,4 @@
-# PDF 듀얼뷰어 (PDF-Dual-Viewer) v1.16.0
+# PDF 듀얼뷰어 (PDF-Dual-Viewer) v1.17.0
 
 특허 실무용 로컬 PDF 뷰어. 본원과 인용발명 여러 건을 나란히 띄워 놓고 하이라이트·비교·대비표 작업을 한다.
 
@@ -10,6 +10,7 @@
 - 그림 파일 열기 (v1.15.0): jpg·png·gif·bmp·webp·tif(여러 쪽 TIFF 도면 포함)를 PDF로 바꿔 열기. 영역 형광·메모·비교·대비표·글자 인식은 PDF와 같고, 저장하면 그림은 그대로 두고 ‘이름_표시.pdf’를 새로 만든다. 윈도우 앱은 그림의 ‘연결 프로그램’ 목록에만 추가한다.
 - 그림 확대 화질 (v1.15.1): 그림에서 만든 PDF에 /Interpolate를 넣어 확대 시 계단 대신 부드럽게(캔버스 imageSmoothingQuality high), ‘스캔 문서 선명하게’는 밝기 기준 보정 + 확대 배율에 맞춘 언샤프 마스크. 저해상도 그림은 OCR 때 1.5~2배로 키워 읽는다.
 - 카드 닫기 메뉴 (v1.16.0): 오른쪽 카드 목록에서 카드를 오른쪽 클릭(길게 누르기·Shift+F10) → 이 문서(탭) 닫기·이 창 닫기·다른 카드 모두 닫기·닫은 문서 다시 열기. 보던 오른쪽 창은 유지, 마지막 카드는 빈 창으로 남김.
+- HTML 열기 (v1.17.0): html·htm을 PDF로 바꿔 열기. 윈도우 앱은 숨은 창에서 Chromium printToPDF(전용 세션: HTML 폴더 밖 파일·fetch/XHR·소켓·웹 프레임·팝업·이동·다운로드 차단, 웹에서는 스타일·스크립트·그림·글꼴만), 브라우저는 기존 HTML 배치기(스크립트·외부 파일 없음, 선형 그라데이션 추가). 앱이 배치한 PDF는 Keywords `pdv:sheet`로 표시해 스캔 보정에서 뺀다.
 - 창 2개 기본, 최대 10개까지 확장 (단일 / 좌우 / 상하 / 격자 배치, 경계선 드래그로 크기 조절)
 - '본원 고정 + 바꿔 보기' 배치: 1번 창 왼쪽 고정, 오른쪽에 다른 창 하나, 나머지 창은 맨 오른쪽 미리보기 카드(현재 쪽 그림)를 눌러 바꾸기 (v1.5.0, v1.5.1부터 기본 배치)
 - 창마다 탭, 페이지 미리보기, 목차, 하이라이트 목록
@@ -51,6 +52,7 @@
 | `t/mail/` | 메일 시험: `mk.py`(시험 메일 만들기), `run.py`(열기·첨부 미리보기), `native.py`(윈도우 앱 경로 흉내), `autosave.py`(메일 옆 자동 저장·다시 열기), `savemode.py`(저장 방식: 자동 저장·매번 묻기·저장 안 함) |
 | `t/img/` | 그림 열기 시험: `mk.py`(시험 그림 만들기 — jpg·png·gif·bmp·webp·G4 TIFF 3쪽·LZW TIFF), `run.py`(한꺼번에 열기·쪽 크기·저장 이름·최근 목록), `native.py`(윈도우 앱 경로 흉내 — Ctrl S가 그림 대신 새 PDF로 저장) |
 | `t/cardmenu.py` | 카드 오른쪽 클릭 메뉴 시험: 안 보이는 카드·보던 카드 닫기, 다시 열기, 저장 안 한 표시 확인 창, 탭 여러 개, Shift+F10, 다른 카드 모두 닫기, 마지막 카드 빈 창 |
+| `t/html/` | HTML 열기 시험: `mk.py`(시험 파일), `run.py`(브라우저 경로 — 쪽·글자·저장 이름·최근 목록), `electron.py`(윈도우 앱 경로 — 임시 폴더에 `npm i electron@45` 후 xvfb로 앱을 띄워 printToPDF 결과와 폴더 밖 파일·fetch 차단 확인) |
 | `manual/manual.html` | 사용설명서 본문 (`{{VERSION}}`·`{{FIG 이름|설명}}`·`{{KEYS}}`·`{{CHANGELOG}}` 자리표시) |
 | `manual/shots.py` | 설명서 화면 사진 촬영 → `manual/img/*.webp`, `manual/shots.json`(번호 표시 위치) |
 | `manual/changelog.json` | 버전 기록 (맨 위가 현재 버전이어야 빌드됨) |
@@ -86,7 +88,7 @@ npm run pack                # release/win-unpacked (electron-builder, dir 타깃
 npm run installer           # makensis로 PDF-Dual-Viewer-Setup-<버전>.exe 생성 (버전은 package.json)
 ```
 
-- 설치 프로그램은 사용자 단위 설치(%LOCALAPPDATA%\Programs\PDFDualViewer)이고, PDF 파일 연결을 등록한다. 메일(.eml)과 그림(jpg·png·gif·bmp·webp·tif)은 ‘연결 프로그램’ 목록에만 추가한다(기본 메일 앱·그림 뷰어는 그대로).
+- 설치 프로그램은 사용자 단위 설치(%LOCALAPPDATA%\Programs\PDFDualViewer)이고, PDF 파일 연결을 등록한다. 메일(.eml)·그림(jpg·png·gif·bmp·webp·tif)·HTML(.html·.htm)은 ‘연결 프로그램’ 목록에만 추가한다(기본 메일 앱·그림 뷰어·브라우저는 그대로).
 - 기본 PDF 앱 지정은 설치 마지막 화면에서 열리는 Windows 설정에서 고른다.
 
 ## 사용 라이브러리

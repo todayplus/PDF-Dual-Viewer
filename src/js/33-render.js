@@ -95,6 +95,7 @@ async function makePdf(pages, meta = {}) {
   if (meta.title) pd.setTitle(String(meta.title).slice(0, 300));
   if (meta.author) pd.setAuthor(String(meta.author).slice(0, 300));
   if (meta.subject) pd.setSubject(String(meta.subject).slice(0, 300));
+  if (meta.sheet) pd.setKeywords(['pdv:sheet']);   // laid out by the app (mail, HTML, office files): crisp already, never a scan
   if (meta.id) C.trailerInfo.ID = C.obj([PDFHexString.of(meta.id), PDFHexString.of(meta.id)]);
   // widths of the characters used, in 1/1000 em (from the layout), so selections inside a run land near the letters
   const wid = new Map();
@@ -153,6 +154,29 @@ function parseCssColor(s) {
   return [v[0], v[1], v[2], v.length > 3 ? v[3] : 1];
 }
 const cssRgba = c => `rgba(${c[0]},${c[1]},${c[2]},${c[3]})`;
+/* computed background-image → the first gradient: { lin: true, ang (deg), stops: [[pos 0..1 | null, rgba[]]] } or null.
+   Linear gradients are drawn as such; radial and conic ones as their colours side by side would be wrong, so as a linear stand-in. */
+function parseGradient(s) {
+  const m = String(s || '').match(/(repeating-)?(linear|radial|conic)-gradient\(/); if (!m) return null;
+  let i = m.index + m[0].length, depth = 1, cur = '', parts = [];
+  for (; i < s.length && depth; i++) {
+    const ch = s[i];
+    if (ch === '(') depth++; else if (ch === ')') { depth--; if (!depth) break; }
+    if (ch === ',' && depth === 1) { parts.push(cur.trim()); cur = ''; } else cur += ch;
+  }
+  parts.push(cur.trim());
+  let ang = 180;
+  if (m[2] === 'linear' && parts.length && !/rgba?\(/.test(parts[0])) {
+    const h = parts.shift(), d = h.match(/(-?[\d.]+)deg/), t = h.match(/(-?[\d.]+)turn/);
+    if (d) ang = +d[1]; else if (t) ang = +t[1] * 360;
+    else if (/^to /.test(h)) { const k = h.slice(3); ang = { top: 0, right: 90, bottom: 180, left: 270, 'top right': 45, 'right top': 45, 'bottom right': 135, 'right bottom': 135, 'bottom left': 225, 'left bottom': 225, 'top left': 315, 'left top': 315 }[k] ?? 180; }
+  } else if (m[2] !== 'linear' && parts.length && !/^rgba?\(/.test(parts[0])) parts.shift();   // radial shape / conic start
+  const stops = parts.map(p => { const c = parseCssColor(p); if (!c) return null; const q = p.replace(/rgba?\([^)]*\)/, '').match(/(-?[\d.]+)%/); return [q ? +q[1] / 100 : null, c]; }).filter(Boolean);
+  if (stops.length < 1) return null;
+  if (stops.length === 1) stops.push([1, stops[0][1]]);
+  stops.forEach((st, k) => { if (st[0] == null) st[0] = k / (stops.length - 1); });
+  return { lin: m[2] === 'linear', ang, stops };
+}
 
 /* walk the laid-out document and list what to paint, in document order */
 function collectPaint(doc, win) {
@@ -207,6 +231,8 @@ function collectPaint(doc, win) {
       const bg = parseCssColor(cs.backgroundColor);
       const rects = el.getClientRects();
       if (bg && bg[3] > 0) { bg[3] *= alpha; for (const r of rects) if (r.width && r.height) ops.push({ t: 'rect', x: r.left, y: r.top, w: r.width, h: r.height, color: cssRgba(bg), clip }); }
+      const gr = cs.backgroundImage !== 'none' ? parseGradient(cs.backgroundImage) : null;   // header bands and buttons in web pages
+      if (gr) for (const r of rects) if (r.width && r.height) ops.push({ t: 'grad', x: r.left, y: r.top, w: r.width, h: r.height, g: gr, alpha, clip });
       for (const [side, horiz] of [['Top', 1], ['Bottom', 1], ['Left', 0], ['Right', 0]]) {
         const bw = parseFloat(cs[`border${side}Width`]); if (!(bw > 0)) continue;
         const st = cs[`border${side}Style`]; if (st === 'none' || st === 'hidden') continue;
@@ -383,6 +409,13 @@ async function renderSheet(spec, onProgress) {
         if (o.y + o.h <= y0 || o.y >= y1) continue;
         if (o.clip) { ctx.save(); ctx.beginPath(); ctx.rect(o.clip.x, o.clip.y, o.clip.w, o.clip.h); ctx.clip(); }
         if (o.t === 'rect') { ctx.fillStyle = o.color; ctx.fillRect(o.x, o.y, o.w, o.h); }
+        else if (o.t === 'grad') {
+          const a = (o.g.ang - 90) * Math.PI / 180, cx = o.x + o.w / 2, cy = o.y + o.h / 2;
+          const L = Math.abs(o.w * Math.cos(a)) / 2 + Math.abs(o.h * Math.sin(a)) / 2;     // CSS gradient line half-length
+          const lg = ctx.createLinearGradient(cx - Math.cos(a) * L, cy - Math.sin(a) * L, cx + Math.cos(a) * L, cy + Math.sin(a) * L);
+          for (const [p, c] of o.g.stops) lg.addColorStop(Math.min(1, Math.max(0, p)), cssRgba([c[0], c[1], c[2], c[3] * o.alpha]));
+          ctx.fillStyle = lg; ctx.fillRect(o.x, o.y, o.w, o.h);
+        }
         else if (o.t === 'img') { ctx.globalAlpha = o.alpha; try { ctx.drawImage(o.el, o.x, o.y, o.w, o.h); } catch { } ctx.globalAlpha = 1; }
         else if (o.t === 'text') {
           ctx.font = o.font; ctx.fillStyle = o.color; ctx.letterSpacing = o.ls ? o.ls + 'px' : '0px'; ctx.textBaseline = 'alphabetic';
@@ -402,4 +435,4 @@ async function renderSheet(spec, onProgress) {
     return out;
   } finally { fr.remove(); }
 }
-async function sheetPdf(spec, meta, onProgress) { return makePdf(await renderSheet(spec, onProgress), meta); }
+async function sheetPdf(spec, meta, onProgress) { return makePdf(await renderSheet(spec, onProgress), { ...meta, sheet: true }); }

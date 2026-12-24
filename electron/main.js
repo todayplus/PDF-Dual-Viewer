@@ -1,11 +1,13 @@
 // PDF 듀얼뷰어 — Windows app shell (Electron main process)
-const { app, BrowserWindow, ipcMain, dialog, shell, Menu } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, Menu, session } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const { fileURLToPath } = require('url');
 const updater = require('./updater');
 
 const IMG_EXTS = ['jpg', 'jpeg', 'jfif', 'png', 'gif', 'bmp', 'webp', 'tif', 'tiff'];
-const isPdf = p => /\.(pdf|eml|jpe?g|jfif|png|gif|bmp|webp|tiff?)$/i.test(p);   // PDF, mail (.eml) and pictures open in the app
+const isPdf = p => /\.(pdf|eml|jpe?g|jfif|png|gif|bmp|webp|tiff?|html?)$/i.test(p);   // PDF, mail (.eml), pictures and HTML pages open in the app
+const isHtml = p => /\.html?$/i.test(p);
 // attachments of a mail: what may be saved, and what may be handed to its own program (documents and pictures only, never programs or scripts)
 const SAVE_OK = /\.(pdf|md|xlsx|csv|txt|eml|hwp|hwpx|hwt|doc|docx|dot|dotx|rtf|odt|ppt|pptx|pps|ppsx|odp|xls|xlsm|ods|jpe?g|png|gif|bmp|tiff?|webp|heic|zip|7z|rar|json|xml|log|ics|dat)$/i;
 const OPEN_OK = /\.(pdf|hwp|hwpx|hwt|doc|docx|dot|dotx|rtf|odt|ppt|pptx|pps|ppsx|odp|xls|xlsx|xlsm|csv|ods|txt|log|md|jpe?g|png|gif|bmp|tiff?|webp|eml)$/i;
@@ -82,7 +84,7 @@ async function walk(dir, rel, depth, out) {
 
 ipcMain.handle('pending', () => { const p = pending; pending = []; return p; });
 ipcMain.handle('read', async (e, p) => {
-  if (!isPdf(p)) throw new Error('PDF·메일(eml)·그림 파일만 읽을 수 있습니다');
+  if (!isPdf(p)) throw new Error('PDF·메일(eml)·그림·HTML 파일만 읽을 수 있습니다');
   lastDir = path.dirname(p);
   return fs.promises.readFile(p);
 });
@@ -101,6 +103,58 @@ ipcMain.handle('print', e => new Promise(res => {
   try { e.sender.print({ silent: false, printBackground: true, margins: { marginType: 'none' } }, (ok, why) => res({ ok, why: why || '' })); }
   catch (err) { res({ ok: false, why: String(err?.message || err) }); }
 }));
+// an HTML page → PDF: Chromium lays it out and prints it, so its own styles, pictures next to it and scripts (charts) all show.
+// It runs in a hidden window with its own in-memory session: files only from the page's own folder, from the web only
+// what a page shows (styles, scripts, pictures, fonts) — no fetch/XHR, sockets, frames from the web, pop-ups, navigation or downloads.
+let htmlRoot = '', htmlQueue = Promise.resolve();
+function htmlSession() {
+  const ses = session.fromPartition('pdv-html');
+  if (ses._pdv) return ses; ses._pdv = true;
+  const SHOWN = new Set(['stylesheet', 'script', 'image', 'font']);
+  ses.webRequest.onBeforeRequest((d, cb) => {
+    const u = d.url;
+    if (/^(data|blob|about):/i.test(u)) return cb({});
+    if (/^file:/i.test(u)) {
+      let f = ''; try { f = path.resolve(fileURLToPath(u)); } catch { }
+      const rel = htmlRoot && f ? path.relative(htmlRoot, f) : '..';
+      const inside = rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+      return cb({ cancel: !inside });
+    }
+    if (/^https?:/i.test(u)) return cb({ cancel: !SHOWN.has(d.resourceType) });
+    cb({ cancel: true });
+  });
+  ses.setPermissionRequestHandler((wc, perm, cb) => cb(false));
+  ses.on('will-download', (e, item) => item.cancel());
+  return ses;
+}
+async function htmlToPdf(p) {
+  const w = new BrowserWindow({ show: false, width: 1100, height: 1400, webPreferences: { session: htmlSession(), sandbox: true, contextIsolation: true, nodeIntegration: false, javascript: true, spellcheck: false, backgroundThrottling: false } });
+  w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  w.webContents.on('will-navigate', e => e.preventDefault());
+  w.webContents.on('will-redirect', e => e.preventDefault());
+  htmlRoot = path.dirname(path.resolve(p));
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  const limit = (pr, ms) => Promise.race([pr, wait(ms).then(() => { throw new Error('시간 초과'); })]);
+  try {
+    await limit(w.loadFile(p), 20000).catch(err => { if (!/ERR_ABORTED|시간 초과/.test(String(err?.message))) throw err; });
+    // lazy pictures load now; wait for fonts and pictures (up to a few seconds), then a moment for scripts that draw
+    await limit(w.webContents.executeJavaScript(`(async () => {
+      document.querySelectorAll('img[loading="lazy"]').forEach(i => { i.loading = 'eager'; });
+      const imgs = [...document.images].filter(i => !i.complete).map(i => new Promise(r => { i.onload = i.onerror = r; }));
+      await Promise.race([Promise.all([document.fonts ? document.fonts.ready : 0, ...imgs]), new Promise(r => setTimeout(r, 4000))]);
+      return document.title || '';
+    })()`, true), 6000).catch(() => '');
+    await wait(500);
+    const pdf = await limit(w.webContents.printToPDF({ printBackground: true, pageSize: 'A4', margins: { top: 0.4, bottom: 0.4, left: 0.4, right: 0.4 } }), 30000);
+    return new Uint8Array(pdf);
+  } finally { if (!w.isDestroyed()) w.destroy(); htmlRoot = ''; }
+}
+ipcMain.handle('html-pdf', (e, p) => {
+  if (!isHtml(p)) throw new Error('HTML 파일이 아닙니다');
+  const job = htmlQueue.then(() => htmlToPdf(p));    // one page at a time (the folder rule above is per page)
+  htmlQueue = job.catch(() => { });
+  return job;
+});
 ipcMain.handle('write', async (e, p, data) => {
   if (!SAVE_OK.test(p)) throw new Error('이 형식은 저장할 수 없습니다');
   const tmp = p + '.pdv-tmp';
@@ -110,7 +164,7 @@ ipcMain.handle('write', async (e, p, data) => {
   return true;
 });
 ipcMain.handle('open-dialog', async () => {
-  const r = await dialog.showOpenDialog(win, { title: 'PDF·메일·그림 열기', defaultPath: lastDir || undefined, properties: ['openFile', 'multiSelections'], filters: [{ name: 'PDF·메일·그림', extensions: ['pdf', 'eml', ...IMG_EXTS] }, { name: 'PDF', extensions: ['pdf'] }, { name: '메일 (eml)', extensions: ['eml'] }, { name: '그림 (jpg·png·tif 등)', extensions: IMG_EXTS }] });
+  const r = await dialog.showOpenDialog(win, { title: 'PDF·메일·그림·HTML 열기', defaultPath: lastDir || undefined, properties: ['openFile', 'multiSelections'], filters: [{ name: 'PDF·메일·그림·HTML', extensions: ['pdf', 'eml', ...IMG_EXTS, 'html', 'htm'] }, { name: 'PDF', extensions: ['pdf'] }, { name: '메일 (eml)', extensions: ['eml'] }, { name: '그림 (jpg·png·tif 등)', extensions: IMG_EXTS }, { name: '웹 문서 (html)', extensions: ['html', 'htm'] }] });
   if (!r.canceled && r.filePaths[0]) lastDir = path.dirname(r.filePaths[0]);
   return r.canceled ? [] : r.filePaths;
 });

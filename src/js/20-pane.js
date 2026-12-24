@@ -77,8 +77,8 @@ const PANE_HTML = `
     <div class="empty">
       <div class="drop">
         <svg class="pic" viewBox="0 0 200 130" aria-hidden="true"><rect x="22" y="14" width="72" height="100" rx="4" class="pg"/><rect x="106" y="14" width="72" height="100" rx="4" class="pg"/><g class="ln"><rect x="32" y="30" width="52" height="5"/><rect x="32" y="44" width="46" height="5"/><rect x="32" y="58" width="52" height="5"/><rect x="32" y="72" width="38" height="5"/><rect x="116" y="30" width="52" height="5"/><rect x="116" y="44" width="40" height="5"/><rect x="116" y="58" width="52" height="5"/><rect x="116" y="72" width="48" height="5"/></g><rect x="30" y="42" width="50" height="9" rx="2" class="mk"/><rect x="114" y="56" width="56" height="9" rx="2" class="mk2"/></svg>
-        <p class="e1">PDF·메일(eml)·그림을 이 창으로 끌어다 놓으세요</p>
-        <p class="e2">또는 위 드롭다운에서 파일을 고르세요. 폴더를 선택하면 그 안의 PDF·메일·그림이 목록에 나옵니다.</p>
+        <p class="e1">PDF·메일(eml)·그림·HTML을 이 창으로 끌어다 놓으세요</p>
+        <p class="e2">또는 위 드롭다운에서 파일을 고르세요. 폴더를 선택하면 그 안의 PDF·메일·그림·HTML이 목록에 나옵니다.</p>
         <div class="ebtn"><button class="btn pri b-pick2">${icon('file')}파일 열기</button><button class="btn b-folder2">${icon('folder')}폴더 선택</button><button class="btn ghost b-sample">예시 문서로 체험</button></div>
       </div>
     </div>
@@ -273,6 +273,7 @@ class Pane {
     if (!entry) return null;
     if (!entry.mkey && isMailName(entry.name)) return openMailEntry(this, entry);
     if (!entry.mkey && !entry.make && !entry.img && isImgName(entry.name)) entry = imageEntry(entry);
+    if (!entry.mkey && !entry.make && !entry.conv && isHtmlName(entry.name)) entry = htmlEntry(entry);
     const ex = this.findTab(entry); if (ex) { this.switchTo(ex); return ex; }
     let t = this.t && !this.t.doc && !this.t.loading ? this.t : this.newTab(entry);
     t.entry = entry; t.loading = true; t.restoreSnap = opts.snap || null; this.renderTabbar();
@@ -309,6 +310,7 @@ class Pane {
     let { doc, kill } = await openPdf(t.bytes, t.name);
     const meta = await doc.getMetadata().catch(() => null);
     t.encrypted = !!meta?.info?.EncryptFilterName;
+    t.sheet = /pdv:sheet/.test(String(meta?.info?.Keywords || ''));
     t.fp = doc.fingerprints?.[0] || '';
     let found = [];
     let pages = await this.scanPages(t, doc, found);
@@ -323,6 +325,7 @@ class Pane {
     } else if (found.length) { found = []; t.noImport = true; }
     Object.assign(t, { doc, kill, hls: found });
     this.buildPages(t, pages);
+    if (t.sheet) for (const p of t.pages) p.scan = false;   // the app's own layouts (pictures of text + a text layer) are not scans: no re-levelling
     if (!t.entry.sample && !t.entry.isNew) {
       const d = await IDB.get(draftKey(t));
       if (d?.hls) { t.hls = d.hls; t.removed = new Set(d.removed || []); t.dirty = true; toast(`저장하지 않았던 표시 ${d.hls.length}개를 복원했습니다`, 4000); }

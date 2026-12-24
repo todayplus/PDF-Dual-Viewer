@@ -17,7 +17,7 @@ const ENTRIES = new Map(); let KEYSEQ = 0;
 const keyOf = e => { if (!e.key) { e.key = 'e' + (++KEYSEQ); ENTRIES.set(e.key, e); } return e.key; };
 let panes = [];
 let selId = null;
-const draftKey = t => `draft:${t.entry?.name}|${t.entry?.img ? 'img' : t.bytes?.length}|${t.fp}`;   // a picture's PDF is remade on each open: its file ID (from the picture) is the stable part
+const draftKey = t => `draft:${t.entry?.name}|${t.entry?.img ? 'img' : t.entry?.conv ? 'conv' : t.bytes?.length}|${t.fp}`;   // a picture's PDF is remade on each open: its file ID (from the picture) is the stable part
 function saveDraft(t) {
   if (!t.entry || t.entry.sample || t.entry.isNew) return;
   clearTimeout(t._dT); const key = draftKey(t);
@@ -87,7 +87,7 @@ async function pickFolder(P) {
 async function pickEntries() {
   if (NATIVE) return (await NATIVE.openDialog() || []).map(p => ({ name: baseName(p), native: p, path: '' }));
   if (window.showOpenFilePicker) {
-    try { return (await showOpenFilePicker({ multiple: true, types: [{ description: 'PDF·메일(eml)·그림', accept: { 'application/pdf': ['.pdf'], 'message/rfc822': ['.eml'], 'image/*': ['.jpg', '.jpeg', '.jfif', '.png', '.gif', '.bmp', '.webp', '.tif', '.tiff'] } }] })).map(h => ({ name: h.name, handle: h })); }
+    try { return (await showOpenFilePicker({ multiple: true, types: [{ description: 'PDF·메일(eml)·그림·HTML', accept: { 'application/pdf': ['.pdf'], 'message/rfc822': ['.eml'], 'image/*': ['.jpg', '.jpeg', '.jfif', '.png', '.gif', '.bmp', '.webp', '.tif', '.tiff'], 'text/html': ['.html', '.htm'] } }] })).map(h => ({ name: h.name, handle: h })); }
     catch (e) { if (e.name === 'AbortError') return []; }
   }
   return new Promise(res => { const inp = $('#fileIn'); inp.onchange = () => { const es = [...inp.files].map(f => ({ name: f.name, file: f })); inp.value = ''; res(es); }; inp.click(); });
@@ -119,7 +119,7 @@ async function dropEntries(e, P = panes[S.active]) {
     const paths = [...e.dataTransfer.files].map(f => NATIVE.pathOf(f)).filter(Boolean);
     for (const p of paths) if (!isDocName(p) && await loadNativeDir(p)) { P.openMenu(); return null; }
     const es = paths.filter(p => isDocName(p)).map(p => ({ name: baseName(p), native: p, path: '' }));
-    if (!es.length) { toast('PDF·메일(eml)·그림 파일만 열 수 있습니다'); return null; }
+    if (!es.length) { toast('PDF·메일(eml)·그림·HTML 파일만 열 수 있습니다'); return null; }
     return es;
   }
   const items = [...(e.dataTransfer.items || [])].filter(it => it.kind === 'file');
@@ -130,11 +130,11 @@ async function dropEntries(e, P = panes[S.active]) {
   if (dir) { await loadDirHandle(dir); IDB.set('lastDir', dir); P.openMenu(); return null; }
   const es = [];
   files.forEach((f, k) => { if (f && (isDocName(f.name) || f.type === 'application/pdf')) es.push({ name: f.name, file: f, handle: hs[k]?.kind === 'file' ? hs[k] : null }); });
-  if (!es.length) { toast('PDF·메일(eml)·그림 파일만 열 수 있습니다'); return null; }
+  if (!es.length) { toast('PDF·메일(eml)·그림·HTML 파일만 열 수 있습니다'); return null; }
   return es;
 }
 function addRecent(e) {
-  if (e?.img && e.orig) e = e.orig;   // a picture is kept as the picture, not the PDF made from it
+  if ((e?.img || e?.conv) && e.orig) e = e.orig;   // a picture or HTML page is kept as itself, not the PDF made from it
   if (!e || e.sample || e.isNew || e.norecent) return;
   S.recent = [e, ...S.recent.filter(x => !(x.name === e.name && (x.path || '') === (e.path || '') && (x.native || '') === (e.native || '')))].slice(0, 12);
   if (NATIVE) LS.set('recentNative', S.recent.filter(x => x.native).map(x => ({ name: x.name, native: x.native })));

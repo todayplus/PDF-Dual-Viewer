@@ -17,3 +17,7 @@ t/img/*.bmp
 t/img/*.webp
 t/img/*.tif
 t/out/
+t/html/*.html
+t/html/*.htm
+t/html/보고서_files/
+t/html/sub/
