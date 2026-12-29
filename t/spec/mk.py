@@ -9,8 +9,9 @@ from PIL import Image, ImageDraw, ImageFont
 from playwright.async_api import async_playwright
 HERE = os.path.dirname(os.path.abspath(__file__))
 FONT = '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'
+KFONT = '/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc'
 
-def drawing(path, parts, size=(1500, 1300), rotate=False, touch=()):
+def drawing(path, parts, size=(1500, 1300), rotate=False, touch=(), words=()):
     """boxes with leader lines and numerals, like a patent drawing (black on white)"""
     im = Image.new('L', size, 255); d = ImageDraw.Draw(im); f = ImageFont.truetype(FONT, 40)
     W, H = size
@@ -21,6 +22,8 @@ def drawing(path, parts, size=(1500, 1300), rotate=False, touch=()):
         lx, ly = x2 + 40 + (k % 2) * 30, y1 - 40
         d.line([(x2 - 10, y1 + 10), (lx + (7 if num in touch else 0), ly + 24)], fill=0, width=3)   # touch: the leader line runs into the numeral
         d.text((lx + 6, ly), num, font=f, fill=0)
+    kf = ImageFont.truetype(KFONT, 40)
+    for (x, y, txt) in words: d.text((x, y), txt, font=kf if any(ord(ch) > 0x3000 for ch in txt) else f, fill=0)   # labels in the drawing: 후행 차량, i1, i3
     if rotate: im = im.rotate(90, expand=True)     # top of the figure at the left edge of the sheet
     im.save(path)
 
@@ -46,7 +49,7 @@ def html_A():
 <h>【발명의 설명】</h><h>【발명의 명칭】</h><p>도어 개폐 장치 및 방법{{DOOR OPENING APPARATUS AND METHOD}}</p>
 <h>【기술분야】</h><p>본 발명은 도어 개폐 장치에 관한 것이다.</p>
 <h>【발명을 실시하기 위한 구체적인 내용】</h>{kr_body()}
-<h>【부호의 설명】</h><p>100: 도어 개폐 장치 110: 하우징</p><p>120: 구동 모터 130: 감속기</p><p>140: 회전 암 150: 센서</p><p>S110: 감지 단계</p>
+<h>【부호의 설명】</h><p>【0050】100 : 도어 개폐 장치</p><p>110 : 하우징</p><p>120: 구동 모터 130: 감속기</p><p>140: 회전 암 150: 센서 160: 지주부</p><p>S110: 감지 단계</p><p>i1 : 감지 정보</p><p>V : 회전 속도</p>
 <h>【청구범위】</h><h>【청구항 1】</h><p>하우징; 상기 하우징에 수용되는 구동 모터; 및 상기 구동 모터에 연결되는 회전 암을 포함하는 도어 개폐 장치.</p>
 <h>【요약서】</h><h>【요약】</h><p>도어 개폐 장치가 개시된다.</p><h>【대표도】</h><p>도 1</p>
 <h class="pb">【도면】</h><h>【도 1】</h><img src="d1.png">
@@ -84,7 +87,8 @@ def html_E():
     return f"""<!doctype html><meta charset="utf-8"><title>Report</title><style>{PAGE_CSS}</style>{body}<div class="pb" style="text-align:center">Figure 1<img src="u1.png"></div>"""
 
 async def main():
-    drawing(os.path.join(HERE, 'd1.png'), [('110', (220, 260, 700, 600)), ('140', (760, 330, 1000, 520)), ('150', (300, 760, 620, 950))], touch=('150',))
+    drawing(os.path.join(HERE, 'd1.png'), [('110', (220, 260, 700, 600)), ('140', (760, 330, 1000, 520)), ('150', (300, 760, 620, 950))], touch=('150',),
+            words=[(330, 972, '후행 차량'), (520, 972, '160'), (760, 640, 'i1, i3')])   # 160 right after Hangul words (read as one word), i1 next to i3
     drawing(os.path.join(HERE, 'd3.png'), [('120', (220, 260, 650, 560)), ('130', (720, 640, 1080, 900))], size=(1600, 1150), rotate=True)
     drawing(os.path.join(HERE, 'b1.png'), [('10', (220, 260, 820, 900)), ('20', (300, 330, 600, 520))])
     drawing(os.path.join(HERE, 'b2.png'), [('30', (240, 300, 600, 560)), ('40', (700, 700, 1050, 950)), ('50', (260, 760, 560, 1000))])

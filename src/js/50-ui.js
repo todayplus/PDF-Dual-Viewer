@@ -664,7 +664,7 @@ function init() {
   document.addEventListener('dragover', e => e.preventDefault());
   document.addEventListener('drop', e => e.preventDefault());
 
-  window.PDV = { panes, S, SCAN, SPEC, specScan, signList, signsFromBody, specSplit, specList, setSharp, sharpenCanvas, PWA, installApp, addPane, removePane, movePane, closeTabs, restoreClosed, detachOut, showUpdateBar, checkUpdate, applyLayout, jumpTo, runCompare, tableRows, xlsx, addTerm, runOcr, ocrPage, buildIndex, endCompare, gotoChange, changesToHighlights, termsToHighlights, openPaths, MAILS, attDialog, openAtts, mailDebug: { attachmentPdf, docxSpec, hwpxSpec, pptxSpec, xlsxSpec, textSpec, renderSheet, sheetDoc, officeLibs } };
+  window.PDV = { panes, S, SCAN, SPEC, specScan, ocrNums, numWorker, signList, signsFromBody, specSplit, specList, setSharp, sharpenCanvas, PWA, installApp, addPane, removePane, movePane, closeTabs, restoreClosed, detachOut, showUpdateBar, checkUpdate, applyLayout, jumpTo, runCompare, tableRows, xlsx, addTerm, runOcr, ocrPage, buildIndex, endCompare, gotoChange, changesToHighlights, termsToHighlights, openPaths, MAILS, attDialog, openAtts, mailDebug: { attachmentPdf, docxSpec, hwpxSpec, pptxSpec, xlsxSpec, textSpec, renderSheet, sheetDoc, officeLibs } };
   if (NATIVE) {
     S.recent = LS.get('recentNative', []).map(x => ({ name: x.name, native: x.native, path: '' }));
     const ld = LS.get('lastDirNative', null); if (ld) showLastDir({ name: baseName(ld), native: ld });
