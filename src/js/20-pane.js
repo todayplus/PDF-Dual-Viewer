@@ -52,6 +52,7 @@ const PANE_HTML = `
       <button data-m="pfwd">창 순서 앞으로</button>
       <button data-m="pback">창 순서 뒤로</button>
       <button data-m="addpane">창 추가</button>
+      <button data-m="detach" class="fine-only">새 창으로 꺼내기</button>
       <button data-m="closepane">이 창 닫기</button>
     </div>
   </div>
@@ -242,9 +243,9 @@ class Pane {
     if (this.tabs.length > 12) toast('탭이 많습니다. 쓰지 않는 탭을 닫으면 메모리를 아낄 수 있습니다', 3500);
     this.switchTo(t); return t;
   }
-  async closeTab(t, force = false) {
+  async closeTab(t, force = false, quiet = false) {     // quiet: moved to another window, not 'closed'
     if (!force && t.dirty && !(await this.confirmDiscard(t))) return false;
-    rememberClosed(t, this);
+    if (!quiet) rememberClosed(t, this);
     const k = this.tabs.indexOf(t);
     if (t === this.t) { const nx = this.tabs[k + 1] || this.tabs[k - 1]; if (nx) this.switchTo(nx); else { t.pagesEl.remove(); t.thumbsEl.remove(); this.t = null; this.showEmpty(true); this.sbar.hidden = true; this.afterSwitch(); } }
     this.tabs.splice(k, 1);
@@ -328,7 +329,7 @@ class Pane {
     if (t.sheet) for (const p of t.pages) p.scan = false;   // the app's own layouts (pictures of text + a text layer) are not scans: no re-levelling
     if (!t.entry.sample && !t.entry.isNew) {
       const d = await IDB.get(draftKey(t));
-      if (d?.hls) { t.hls = d.hls; t.removed = new Set(d.removed || []); t.dirty = true; toast(`저장하지 않았던 표시 ${d.hls.length}개를 복원했습니다`, 4000); }
+      if (d?.hls && !t.restoreSnap) { t.hls = d.hls; t.removed = new Set(d.removed || []); t.dirty = true; toast(`저장하지 않았던 표시 ${d.hls.length}개를 복원했습니다`, 4000); }   // marks handed over (reopen, new window) win
       const oc = await IDB.get('ocr:' + t.fp);
       if (oc?.pages) { for (const [i, tc] of oc.pages) if (t.pages[i]) t.ocr.set(+i, tc); t.ocrLangs = oc.langs; }
     }
@@ -733,6 +734,7 @@ class Pane {
     if (m === 'addpane') { addPane(); return; }
     if (m === 'pfwd' || m === 'pback') { const to = this.i + (m === 'pfwd' ? -1 : 1); if (to < 0 || to >= panes.length) toast(panes.length < 2 ? '창이 하나뿐입니다' : `이미 맨 ${to < 0 ? '앞' : '뒤'} 창입니다`); else movePane(this, to); return; }
     if (m === 'closepane') { removePane(this); return; }
+    if (m === 'detach') { detachOut({ type: 'pane', P: this }); return; }
     if (m === 'merge') { mergeDialog(this); return; }
     if (m === 'matt') { const M = MAILS.get(t?.entry?.mailId); if (M) attDialog(M); return; }
     if (m === 'msaveset') { mailSaveSettings(); return; }

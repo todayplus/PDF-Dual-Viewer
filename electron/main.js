@@ -1,5 +1,5 @@
 // PDF 듀얼뷰어 — Windows app shell (Electron main process)
-const { app, BrowserWindow, ipcMain, dialog, shell, Menu, session } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, Menu, session, screen } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { fileURLToPath } = require('url');
@@ -17,7 +17,9 @@ const pdfArgs = (argv, cwd = process.cwd()) => argv.slice(1)
   .map(a => path.resolve(cwd, a))
   .filter(p => { try { return fs.statSync(p).isFile(); } catch { return false; } });
 
-let win = null;
+let win = null;                 // the main window (state saved, gets files from the command line); torn-off windows are in wins too
+const wins = new Set();
+const parentOf = e => BrowserWindow.fromWebContents(e.sender) || win;
 let pending = [];
 let lastDir = null;
 const stateFile = () => path.join(app.getPath('userData'), 'window.json');
@@ -37,24 +39,29 @@ if (!app.requestSingleInstanceLock()) {
   app.on('window-all-closed', () => app.quit());
 }
 
+function setMain(w) { win = w; }
+function mainWin() { return win; }
 function saveState() {
   try { if (win && !win.isDestroyed()) { const b = win.getNormalBounds(); fs.writeFileSync(stateFile(), JSON.stringify({ ...b, max: win.isMaximized() })); } } catch { }
 }
 updater.register({ beforeQuit: saveState });
 
-function createWindow() {
+function createWindow(opt = {}) {
+  const main = !opt.detach;
   let st = {};
-  try { st = JSON.parse(fs.readFileSync(stateFile(), 'utf8')); } catch { }
-  win = new BrowserWindow({
+  if (main) try { st = JSON.parse(fs.readFileSync(stateFile(), 'utf8')); } catch { }
+  if (opt.bounds) st = opt.bounds;
+  const win = new BrowserWindow({
     width: st.width || 1400, height: st.height || 900, x: st.x, y: st.y,
     minWidth: 720, minHeight: 480, title: 'PDF 듀얼뷰어', backgroundColor: '#dff1f7',
     icon: path.join(__dirname, 'build', 'icon.png'), autoHideMenuBar: true, show: false,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false },
   });
-  if (st.max) win.maximize();
+  if (main && st.max) win.maximize();
   Menu.setApplicationMenu(null);
+  wins.add(win); if (main) setMain(win);
   win.once('ready-to-show', () => win.show());
-  win.loadFile(path.join(__dirname, 'app', 'index.html'));
+  win.loadFile(path.join(__dirname, 'app', 'index.html'), opt.detach ? { query: { w: opt.detach } } : undefined);
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:\/\//.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   win.webContents.on('will-navigate', (e, url) => { e.preventDefault(); if (/^https?:\/\//.test(url)) shell.openExternal(url); });
   win.webContents.on('will-prevent-unload', e => {
@@ -68,8 +75,9 @@ function createWindow() {
   win.webContents.on('before-input-event', (e, input) => {
     if (input.type === 'keyDown' && input.key === 'F12' && input.shift && input.control) win.webContents.toggleDevTools();
   });
-  win.on('close', saveState);
-  win.on('closed', () => { win = null; });
+  win.on('close', () => { if (win === mainWin()) saveState(); });
+  win.on('closed', () => { wins.delete(win); if (mainWin() === win) setMain([...wins][0] || null); });
+  return win;
 }
 
 async function walk(dir, rel, depth, out) {
@@ -82,7 +90,20 @@ async function walk(dir, rel, depth, out) {
   }
 }
 
-ipcMain.handle('pending', () => { const p = pending; pending = []; return p; });
+ipcMain.handle('pending', e => { if (BrowserWindow.fromWebContents(e.sender) !== win) return []; const p = pending; pending = []; return p; });
+// tear-off: a new app window next to where the drag ended gets the documents; the old window lets them go once it has them
+const detachJobs = new Map();
+ipcMain.handle('detach', (e, payload, at = {}) => new Promise(res => {
+  const from = BrowserWindow.fromWebContents(e.sender), token = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  const [w0, h0] = from ? from.getSize() : [1400, 900], p = { x: Math.round(+at.x || 0), y: Math.round(+at.y || 0) };
+  const wa = screen.getDisplayNearestPoint(p).workArea, W = Math.min(Math.round(w0 * .85), wa.width), H = Math.min(Math.round(h0 * .85), wa.height);
+  const bounds = { width: W, height: H, x: Math.max(wa.x, Math.min(p.x - 160, wa.x + wa.width - W)), y: Math.max(wa.y, Math.min(p.y - 30, wa.y + wa.height - H)) };
+  const nw = createWindow({ detach: token, bounds });
+  const timer = setTimeout(() => { if (detachJobs.delete(token)) { res(false); if (!nw.isDestroyed()) nw.destroy(); } }, 30000);
+  detachJobs.set(token, { payload, done: () => { clearTimeout(timer); res(true); } });
+  nw.on('closed', () => { if (detachJobs.delete(token)) { clearTimeout(timer); res(false); } });
+}));
+ipcMain.handle('detach-take', (e, token) => { const j = detachJobs.get(String(token)); if (!j) return null; detachJobs.delete(String(token)); j.done(); return j.payload; });
 ipcMain.handle('read', async (e, p) => {
   if (!isPdf(p)) throw new Error('PDF·메일(eml)·그림·HTML 파일만 읽을 수 있습니다');
   lastDir = path.dirname(p);
@@ -163,17 +184,17 @@ ipcMain.handle('write', async (e, p, data) => {
   lastDir = path.dirname(p);
   return true;
 });
-ipcMain.handle('open-dialog', async () => {
-  const r = await dialog.showOpenDialog(win, { title: 'PDF·메일·그림·HTML 열기', defaultPath: lastDir || undefined, properties: ['openFile', 'multiSelections'], filters: [{ name: 'PDF·메일·그림·HTML', extensions: ['pdf', 'eml', ...IMG_EXTS, 'html', 'htm'] }, { name: 'PDF', extensions: ['pdf'] }, { name: '메일 (eml)', extensions: ['eml'] }, { name: '그림 (jpg·png·tif 등)', extensions: IMG_EXTS }, { name: '웹 문서 (html)', extensions: ['html', 'htm'] }] });
+ipcMain.handle('open-dialog', async e => {
+  const r = await dialog.showOpenDialog(parentOf(e), { title: 'PDF·메일·그림·HTML 열기', defaultPath: lastDir || undefined, properties: ['openFile', 'multiSelections'], filters: [{ name: 'PDF·메일·그림·HTML', extensions: ['pdf', 'eml', ...IMG_EXTS, 'html', 'htm'] }, { name: 'PDF', extensions: ['pdf'] }, { name: '메일 (eml)', extensions: ['eml'] }, { name: '그림 (jpg·png·tif 등)', extensions: IMG_EXTS }, { name: '웹 문서 (html)', extensions: ['html', 'htm'] }] });
   if (!r.canceled && r.filePaths[0]) lastDir = path.dirname(r.filePaths[0]);
   return r.canceled ? [] : r.filePaths;
 });
 ipcMain.handle('save-dialog', async (e, name, filters) => {
-  const r = await dialog.showSaveDialog(win, { title: '저장', defaultPath: path.join(lastDir || app.getPath('documents'), String(name || 'document.pdf')), filters });
+  const r = await dialog.showSaveDialog(parentOf(e), { title: '저장', defaultPath: path.join(lastDir || app.getPath('documents'), String(name || 'document.pdf')), filters });
   return r.canceled ? null : r.filePath;
 });
-ipcMain.handle('pick-folder', async () => {
-  const r = await dialog.showOpenDialog(win, { title: '폴더 선택', defaultPath: lastDir || undefined, properties: ['openDirectory'] });
+ipcMain.handle('pick-folder', async e => {
+  const r = await dialog.showOpenDialog(parentOf(e), { title: '폴더 선택', defaultPath: lastDir || undefined, properties: ['openDirectory'] });
   return r.canceled ? null : r.filePaths[0];
 });
 ipcMain.handle('scan-folder', async (e, dir) => {
