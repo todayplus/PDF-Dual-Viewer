@@ -2,6 +2,8 @@
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 contextBridge.exposeInMainWorld('pdvNative', {
   pending: () => ipcRenderer.invoke('pending'),
+  detach: (payload, at) => ipcRenderer.invoke('detach', payload, at),
+  takeDetach: token => ipcRenderer.invoke('detach-take', token),
   onOpenPaths: cb => ipcRenderer.on('open-paths', (e, ps) => cb(ps)),
   read: p => ipcRenderer.invoke('read', p),
   htmlPdf: p => ipcRenderer.invoke('html-pdf', p),

@@ -203,6 +203,7 @@ function dragDrop(src, tg) {
   if (tg.kind === 'pane') { movePane(src.P, tg.to); return; }
   if (tg.P.moveTabTo(src.t, tg.idx ?? tg.P.tabs.length)) setActive(tg.P.i);
 }
+const outside = ev => ev.clientX < -4 || ev.clientY < -4 || ev.clientX > innerWidth + 4 || ev.clientY > innerHeight + 4;   // released outside the app window
 function onDragDown(e) {
   if (DRAG.on) return;
   const src = dragSource(e); if (!src) return;
@@ -219,13 +220,14 @@ function onDragDown(e) {
     if (!on) return;
     DRAG.on = false; ghost?.remove(); $('#dmark').hidden = true; if (raf) cancelAnimationFrame(raf); raf = 0;
     $$('.dtgt').forEach(e => { e.classList.remove('dtgt'); delete e.dataset.drop; }); $$('.dsrc').forEach(e => e.classList.remove('dsrc'));
-    document.documentElement.classList.remove('dragging');
+    document.documentElement.classList.remove('dragging', 'tearing');
   };
   const move = ev => {
     if (ev.pointerId !== id || stop) return;
     if (!on) {
       if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < 6) return;
       on = DRAG.on = true; closeMenus(); hidePops(); getSelection()?.removeAllRanges();
+      try { src.el.setPointerCapture(id); } catch { }           // keep getting the pointer outside the window (tear-off)
       ghost = document.createElement('div'); ghost.id = 'dghost';
       ghost.textContent = src.type === 'tab' ? src.t.name : `창 ${src.P.i + 1}` + (src.P.t?.doc ? ' · ' + src.P.t.name : '');
       document.body.append(ghost); document.documentElement.classList.add('dragging');
@@ -235,12 +237,16 @@ function onDragDown(e) {
     ev.preventDefault();
     lx = ev.clientX; ly = ev.clientY; if (!raf) raf = requestAnimationFrame(edgeScroll);
     ghost.style.transform = `translate(${ev.clientX + 14}px,${ev.clientY + 16}px)`;
-    tg = dragTarget(src, ev.clientX, ev.clientY);
+    const out = outside(ev);
+    document.documentElement.classList.toggle('tearing', out);
+    if (out) { $$('.dtgt').forEach(e => e.classList.remove('dtgt')); $('#dmark').hidden = true; tg = null; }
+    else tg = dragTarget(src, ev.clientX, ev.clientY);
   };
   const up = ev => {
     if (ev.pointerId !== id) return;
     const was = on && !stop; finish();
     if (on) { DRAG.eat = true; setTimeout(() => { DRAG.eat = false; }, 0); }
+    if (was && ev.type === 'pointerup' && outside(ev) && matchMedia('(pointer: fine)').matches) { detachOut(src, ev.screenX, ev.screenY); return; }
     if (was && ev.type === 'pointerup' && tg) dragDrop(src, tg);
   };
   const key = ev => { if (on && ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); stop = true; tg = null; $('#dmark').hidden = true; $$('.dtgt').forEach(e => e.classList.remove('dtgt')); if (ghost) ghost.hidden = true; } };
@@ -318,6 +324,7 @@ function cardMenu(P, x, y) {
       : it('pane', '빈 창 닫기', '카드를 없앱니다'))
     + (ts.length > 1 ? it('pane', `이 창 닫기 (탭 ${ts.length}개 모두)`) : '')
     + (others.length ? it('others', '다른 카드 모두 닫기', `이 카드만 남기고 ${others.length}개를 닫습니다`) : '')
+    + (t && matchMedia('(pointer: fine)').matches ? '<hr>' + it('detach', '새 창으로 꺼내기', '카드를 앱 밖으로 끌어 놓아도 됩니다') : '')
     + (last ? '<hr>' + it('undo', '닫은 문서 다시 열기', esc(last.name)) : '');
   m._P = P; m.hidden = false;
   m.style.left = Math.max(8, Math.min(x, innerWidth - m.offsetWidth - 8)) + 'px';
@@ -563,7 +570,7 @@ function init() {
     const r = c.getBoundingClientRect(), kb = !e.clientX && !e.clientY;   // menu key / Shift+F10: next to the card
     cardMenu(P, kb ? r.left - 8 : e.clientX, kb ? r.top + 8 : e.clientY);
   });
-  $('#cardmenu').onclick = e => { const b = e.target.closest('[data-cm]'), P = $('#cardmenu')._P; if (!b || !P) return; hideCardMenu(); closeCard(P, b.dataset.cm); };
+  $('#cardmenu').onclick = e => { const b = e.target.closest('[data-cm]'), P = $('#cardmenu')._P; if (!b || !P) return; hideCardMenu(); if (b.dataset.cm === 'detach') detachOut({ type: 'pane', P }); else closeCard(P, b.dataset.cm); };
   $('#cardmenu').addEventListener('keydown', e => {
     const bs = $$('#cardmenu button'), k = bs.indexOf(document.activeElement);
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); hideCardMenu(); }
@@ -647,16 +654,17 @@ function init() {
   document.addEventListener('dragover', e => e.preventDefault());
   document.addEventListener('drop', e => e.preventDefault());
 
-  window.PDV = { panes, S, SCAN, setSharp, sharpenCanvas, PWA, installApp, addPane, removePane, movePane, closeTabs, restoreClosed, showUpdateBar, checkUpdate, applyLayout, jumpTo, runCompare, tableRows, xlsx, addTerm, runOcr, ocrPage, buildIndex, endCompare, gotoChange, changesToHighlights, termsToHighlights, openPaths, MAILS, attDialog, openAtts, mailDebug: { attachmentPdf, docxSpec, hwpxSpec, pptxSpec, xlsxSpec, textSpec, renderSheet, sheetDoc, officeLibs } };
+  window.PDV = { panes, S, SCAN, setSharp, sharpenCanvas, PWA, installApp, addPane, removePane, movePane, closeTabs, restoreClosed, detachOut, showUpdateBar, checkUpdate, applyLayout, jumpTo, runCompare, tableRows, xlsx, addTerm, runOcr, ocrPage, buildIndex, endCompare, gotoChange, changesToHighlights, termsToHighlights, openPaths, MAILS, attDialog, openAtts, mailDebug: { attachmentPdf, docxSpec, hwpxSpec, pptxSpec, xlsxSpec, textSpec, renderSheet, sheetDoc, officeLibs } };
   if (NATIVE) {
     S.recent = LS.get('recentNative', []).map(x => ({ name: x.name, native: x.native, path: '' }));
     const ld = LS.get('lastDirNative', null); if (ld) showLastDir({ name: baseName(ld), native: ld });
     NATIVE.onOpenPaths(ps => openPaths(ps));
-    NATIVE.pending().then(ps => { if (ps?.length) { LS.set('seen', true); openPaths(ps); } else firstRun(); });
+    if (DETACHED) receiveDetached();
+    else NATIVE.pending().then(ps => { if (ps?.length) { LS.set('seen', true); openPaths(ps); } else firstRun(); });
   } else {
     IDB.get('recent').then(r => { if (Array.isArray(r)) { S.recent = r.filter(x => x?.handle).map(x => ({ name: x.name, path: x.path, handle: x.handle })); panes.forEach(p => { if (!p.fmenu.hidden) p.fillMenu(); }); } });
     IDB.get('lastDir').then(dh => { if (dh?.kind === 'directory') showLastDir({ name: dh.name, dh }); });
-    firstRun();
+    if (DETACHED) receiveDetached(); else firstRun();
   }
 }
 function firstRun() { if (!LS.get('seen', false)) { LS.set('seen', true); openSamples(); } }

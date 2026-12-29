@@ -34,9 +34,14 @@ function itemAt(st, off) { let lo = 0, hi = st.length - 1; while (lo < hi) { con
 const refKey = r => `${r.objectNumber}R${r.generationNumber ? r.generationNumber : ''}`;
 const rgbCss = (c, a = 1) => `rgb(${c.map(Number).join(' ')}${a < 1 ? ' / ' + a : ''})`;
 
+// a window torn off another one (drag a card, window number or tab out of the app): ?w=<id> in its address
+const DETACHED = (() => { try { return new URLSearchParams(location.search).get('w') || ''; } catch { return ''; } })();
 const LS = {
   get(k, d) { try { const v = localStorage.getItem('pdv.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
-  set(k, v) { try { localStorage.setItem('pdv.' + k, JSON.stringify(v)); } catch { } }
+  set(k, v) {
+    if (DETACHED && /^(npanes|layout|fpane|sizes|fsz|side\d+)$/.test(k)) return;   // a torn-off window keeps the main window's layout as it is
+    try { localStorage.setItem('pdv.' + k, JSON.stringify(v)); } catch { }
+  }
 };
 const IDB = (() => {
   let dbp;
