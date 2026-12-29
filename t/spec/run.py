@@ -49,6 +49,7 @@ async def main():
         cases = {
             'kr colon': '【부호의 설명】\n100: 도어 개폐 장치 110: 하우징\n120 : 구동 모터, 130: 감속기\n140a, 140b: 제1·제2 회전 암 S110: 감지 단계\n【청구범위】 【청구항 1】 하우징 10: 무시',
             'kr range': '부호의 설명\n10: 본체 21~23: 롤러 30a~30c: 핀\n청구범위',
+            'kr gazette (등록공보)': '부호의 설명\n[0073] 10:터널 20:차량\n30:물체 110:차량 촬영부\n140:조사영역부\n150;제어부 160:통신부\n270:관리서버\n등록특허 10-1339456\n- 8 -',
             'kr para no + info codes': '【부호의 설명】\n【0097】100 : 도로 유고 검지 및 알림 시스템\n101 : 영상촬영부\n701 : 구동부\ni1 : 촬영이미지정보들\ni3 : 유고 상황임이 판정된 차량의 차량정보\nV : 차량(C)의 속도\n【청구범위】',
             'jp': '【符号の説明】\n１０ 本体 ２０ 蓋 ３０ ヒンジ\n【特許請求の範囲】',
             'en list': 'REFERENCE SIGNS LIST\n10 housing\n12 hinge plate\n14 shaft\n16 spring\nCLAIMS\n1. A device',
@@ -62,6 +63,8 @@ async def main():
         sr = await pg.evaluate("s => Object.fromEntries(PDV.signList(s))", cases['kr range']); assert sr.get('22') == '롤러' and sr.get('30b') == '핀', sr
         se = await pg.evaluate("s => Object.fromEntries(PDV.signList(s))", cases['en list']); assert se == {'10': 'housing', '12': 'hinge plate', '14': 'shaft', '16': 'spring'}, se
         sj = await pg.evaluate("s => Object.fromEntries(PDV.signList(s))", cases['jp']); assert sj.get('20') == '蓋', sj
+        sg = await pg.evaluate("s => Object.fromEntries(PDV.signList(s))", cases['kr gazette (등록공보)'])
+        assert sg.get('20') == '차량' and sg.get('140') == '조사영역부' and sg.get('150') == '제어부' and sg.get('270') == '관리서버' and sg.get('10') == '터널', sg
         sk = await pg.evaluate("s => Object.fromEntries(PDV.signList(s))", cases['kr para no + info codes'])
         assert sk.get('100') == '도로 유고 검지 및 알림 시스템' and sk.get('701') == '구동부' and sk.get('i1') == '촬영이미지정보들' and sk.get('V') == '차량(C)의 속도', sk
 
@@ -155,6 +158,8 @@ async def main():
             await pg.evaluate(f"(() => {{ const P = PDV.panes.find(P => P.t?.entry?.spec); P.go({k}); }})()"); await pg.wait_for_timeout(700)
             P2 = await pg.evaluate("PDV.panes.findIndex(P => P.t?.entry?.spec)")
             await pg.locator('section.pane').nth(P2).screenshot(path=os.path.join(OUT, f'spec_auto_p{k + 1}.png'))
+        sp = await pg.evaluate("(() => { const s = PDV.panes.find(P => P.t?.entry?.spec).t.entry.spec; return { extra: s.extra, n170: Object.fromEntries(s.map)['170'] }; })()")
+        J('name from the text (not in 부호의 설명)', sp); assert sp == {'extra': ['170'], 'n170': '지지대'}, sp
         J('dirty? (view only)', await pg.evaluate("PDV.panes.find(P => P.t?.entry?.spec).t.dirty"))
         assert not await pg.evaluate("PDV.panes.find(P => P.t?.entry?.spec).t.dirty")
         # 같은 파일을 다시 열면 새로 만들지 않고 그 탭으로
@@ -179,6 +184,9 @@ async def main():
         await wait(pg, "PDV.panes.some(P => P.t?.entry?.spec && P.t.ntag && !P.t.ntag.run)", 120); await pg.wait_for_timeout(500)
         s = await pg.evaluate(STATE); J('kipris split', s)
         tags = set(s[1]['tags']); assert {'10=본체', '20=커버', '30=힌지', '40=손잡이', '50=탄성 부재'} <= tags, tags
+        # 도면3: 가는 세리프 숫자(공보 그림) — 120을 170으로 읽거나 한 자리에 두 부호를 겹쳐 붙이지 않음
+        p3 = await pg.evaluate("[...PDV.panes[1].t.pages[2].el.querySelectorAll('.nbox')].map(b => b.dataset.c).sort()")
+        J('serif drawing codes', p3); assert p3 == ['120', '120', '120', '170', '260', '270'], p3
         await pg.locator('section.pane').nth(1).screenshot(path=os.path.join(OUT, 'spec_kipris.png'))
         J('errors', errs); assert not errs
         await pg.close()
