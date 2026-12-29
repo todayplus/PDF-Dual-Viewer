@@ -1,7 +1,7 @@
 /* ---------- 명세서 도면 나눠 보기: a patent specification or gazette is split into its body (the original, left) and a drawings-only copy
    (the window beside it), and the reference numerals in the drawings get name tags from 【부호의 설명】 (or, failing that, the body text).
    Numerals come from the text layer when the drawings are vector art, otherwise from a digits-only OCR of the drawing pages.
-   Nothing leaves the PC; found numerals are cached per document (IDB 'ntag4:' + fingerprint; the number goes up when the reader changes). ---------- */
+   Nothing leaves the PC; found numerals are cached per document (IDB 'ntag5:' + fingerprint; the number goes up when the reader changes). ---------- */
 const SPEC = { auto: LS.get('specAuto', true), mode: LS.get('ntagMode', LS.get('ntagOn', true) === false ? 'off' : 'box'), w: null, wP: null };   // SPEC.dbg / dbgImg = []: collect what the numeral reader saw (tests, diagnosis)
 const FIG_STRONG = /【\s*(?:도|도면|図|圖)\s*[0-9０-９]+[A-Za-z]?\s*】/;
 const FIG_LABEL = String.raw`(?:(?:FIG(?:URE)?S?|Figs?|Figures?)\s*\.?\s*[0-9]+[A-Za-z]?(?:\s*(?:,|and|-)\s*[0-9]+[A-Za-z]?)*|도\s?면\s*[0-9]+[A-Za-z]?|図\s*[0-9]+[A-Za-z]?|图\s*[0-9]+[A-Za-z]?)`;
@@ -198,12 +198,15 @@ function textNums(tc) {               // numerals that are real text (vector dra
   for (const it of tc.raw.items) {
     const s = (it.str || '').trim().replace(/[‐‑‒–—―−]/g, '-'); if (!s || /[^0-9A-Za-z',\s\-]/.test(s)) continue;
     const toks = s.split(/[\s,]+/).filter(Boolean); if (!toks.length || !toks.every(x => CODE_ONE.test(x))) continue;
-    const tr = it.transform, h = it.height || Math.hypot(tr[2], tr[3]) || 8, w = it.width || h * s.length * 0.55, x = tr[4], y = tr[5];
+    const tr = it.transform, x = tr[4], y = tr[5], vert = Math.abs(tr[1]) > Math.abs(tr[0]);
+    const h = vert ? (Math.hypot(tr[0], tr[1]) || 8) : (it.height || Math.hypot(tr[2], tr[3]) || 8), w = (vert ? it.width || it.height : it.width) || h * s.length * 0.55;
     let pos = 0;
     for (const tok of toks) {
       const k = s.indexOf(tok, pos); pos = k + tok.length;
-      const x1 = x + w * k / s.length, x2 = x + w * (k + tok.length) / s.length;
-      out.push([tok, x1, y - h * 0.15, x2, y + h * 0.85, 99]);
+      const a0 = w * k / s.length, a1 = w * (k + tok.length) / s.length;
+      if (!vert) out.push([tok, x + a0, y - h * 0.15, x + a1, y + h * 0.85, 99]);
+      else if (tr[1] > 0) out.push([tok, x - h * 0.85, y + a0, x + h * 0.15, y + a1, 99]);      // written upwards (turned anticlockwise)
+      else out.push([tok, x - h * 0.15, y - a1, x + h * 0.85, y - a0, 99]);                      // written downwards (turned clockwise)
     }
   }
   return out;
@@ -338,16 +341,18 @@ async function ocrNums(t, i, w) {
   const tc = await textOf(t, i); ctx.fillStyle = '#fff';
   for (const it of tc.raw.items) {
     if (!(it.str || '').trim()) continue;
-    const tr = it.transform, h = it.height || Math.hypot(tr[2], tr[3]) || 8, wd = it.width || h * it.str.length * 0.6;
-    const [a, b, c, d] = vp.convertToViewportRectangle([tr[4], tr[5] - h * 0.3, tr[4] + wd, tr[5] + h * 1.05]);
+    const tr = it.transform, x = tr[4], y = tr[5], vert = Math.abs(tr[1]) > Math.abs(tr[0]);     // vert: text set sideways
+    const h = vert ? (Math.hypot(tr[0], tr[1]) || 8) : (it.height || Math.hypot(tr[2], tr[3]) || 8), wd = it.width || h * it.str.length * 0.6;
+    const [a, b, c, d] = vp.convertToViewportRectangle(!vert ? [x, y - h * 0.3, x + wd, y + h * 1.05]
+      : tr[1] > 0 ? [x - h * 1.05, y, x + h * 0.3, y + wd] : [x - h * 0.3, y - wd, x + h * 1.05, y]);
     ctx.fillRect(Math.min(a, c) - 3, Math.min(b, d) - 3, Math.abs(c - a) + 6, Math.abs(d - b) + 6);
   }
   const map = specMap(t);
   // read only the characters the numerals use: digits, and the letters of codes like S110 or i1
   const wl = '0123456789' + [...new Set([...map.keys()].filter(c => /\d/.test(c)).join('').replace(/[^A-Za-z\-]/g, ''))].join('');   // and - for 115b-1
   if (SPEC.wl !== wl) { await w.setParameters({ tessedit_char_whitelist: wl }); SPEC.wl = wl; }
-  const read = async (src, back, dh0 = 0, orig = src) => {
-    const { data } = await w.recognize(src, {}, { blocks: true, text: false });
+  const read = async (src, back, dh0 = 0, orig = src, pre = null) => {
+    const { data } = pre || await w.recognize(src, {}, { blocks: true, text: false });
     const words = [];
     for (const b of data.blocks || []) for (const para of b.paragraphs || []) for (const line of para.lines || []) {
       const ws = [...(line.words || [])].sort((p, q) => p.bbox.x0 - q.bbox.x0);
@@ -402,27 +407,57 @@ async function ocrNums(t, i, w) {
   };
   // two readings of each sheet: as drawn, and with only digit-sized marks left (a numeral run into by a line or lost among the
   // drawing's strokes turns up in one or the other); the same numeral found twice in one place counts once
-  const both = async (src, back) => {
+  const both = async (src, back, pre) => {
     SPEC.dbg?.push(['pass', i, 'as drawn']);
-    const a = await read(src, back), x2 = src.getContext('2d', { willReadFrequently: true }), im = x2.getImageData(0, 0, src.width, src.height);
+    const a = await read(src, back, 0, src, pre), x2 = src.getContext('2d', { willReadFrequently: true }), im = x2.getImageData(0, 0, src.width, src.height);
     keepDigits(im, a.dh, false);
     const cl = document.createElement('canvas'); cl.width = src.width; cl.height = src.height; cl.getContext('2d').putImageData(im, 0, 0);
     SPEC.dbg?.push(['pass', i, 'digits only']);
     const b = await read(cl, back, a.dh, src); cl.width = cl.height = 0;
     const out = [...a.out];         // the drawing as drawn wins a tie: the cleaned copy is only there for what the first reading missed
     for (const r of b.out) { const k = out.findIndex(o => sameSpot(o, r, a.dh / sc)); if (k < 0) out.push(r); else if (keepsOver(r, out[k], map)) out[k] = r; }
-    return out;
+    out.dh = a.dh; return out;
   };
-  let got = await both(cv, bb => [bb.x0, bb.y0, bb.x1, bb.y1]);
-  const hits = got.filter(x => map.has(codeFix(x[0], map))).length;
-  if (hits < 2 && map.size) {
-    // a landscape figure set sideways on the sheet (its top at the left edge): read it turned a quarter clockwise
-    const H = cv.height, rc = document.createElement('canvas'); rc.width = H; rc.height = cv.width;
-    const rx = rc.getContext('2d'); rx.translate(H, 0); rx.rotate(Math.PI / 2); rx.drawImage(cv, 0, 0);
-    const side = await both(rc, bb => [bb.y0, H - bb.x1, bb.y1, H - bb.x0]);
-    if (side.filter(x => map.has(codeFix(x[0], map))).length > hits) got = side;
-    rc.width = rc.height = 0;
+  // which way up: a figure is often set sideways on the sheet, turned a quarter either way. A quick reading each way counts the
+  // numerals of the description it finds surely read; the page is then read fully the way(s) that found them. The reading as drawn
+  // is the first pass anyway; the sideways ones are only tried when it found few, at half size (four times quicker; the numerals
+  // are still well over the size the reader needs)
+  const probe = async src => {
+    const r = await w.recognize(src, {}, { blocks: true, text: false }); let hits = 0, nums = 0;
+    for (const b of r.data.blocks || []) for (const para of b.paragraphs || []) for (const line of para.lines || []) for (const wd of line.words || []) {
+      const c = codeChars(wd.text); if (!/\d/.test(c)) continue; nums++;
+      if (wd.confidence >= 80 && map.has(codeFix(c, map))) hits++;
+    }
+    return { pre: r, hits, nums };
+  };
+  const turn = (cw, k = 1) => {     // the sheet turned a quarter, clockwise (a figure lying on its left side) or anticlockwise; k: size
+    const W = cv.width, H = cv.height, rc = document.createElement('canvas'); rc.width = Math.round(H * k); rc.height = Math.round(W * k);
+    const rx = rc.getContext('2d'); rx.imageSmoothingQuality = 'high'; rx.scale(k, k);
+    if (cw) { rx.translate(H, 0); rx.rotate(Math.PI / 2); } else { rx.translate(0, W); rx.rotate(-Math.PI / 2); }
+    rx.drawImage(cv, 0, 0);
+    return { src: rc, cw, back: cw ? bb => [bb.y0, H - bb.x1, bb.y1, H - bb.x0] : bb => [W - bb.y1, bb.x0, W - bb.y0, bb.x1] };
+  };
+  const ways = [{ src: cv, back: bb => [bb.x0, bb.y0, bb.x1, bb.y1], ...(await probe(cv)) }];
+  SPEC.dbg?.push(['probe', i, 'up', ways[0].hits, ways[0].nums]);
+  if (map.size && (ways[0].hits < 4 || ways[0].hits * 4 < ways[0].nums)) {
+    for (const cw of [true, false]) {
+      const o = turn(cw, 0.5), r = await probe(o.src); o.src.width = o.src.height = 0;
+      ways.push({ cw, hits: r.hits, nums: r.nums }); SPEC.dbg?.push(['probe', i, cw ? 'cw' : 'ccw', r.hits, r.nums]);
+    }
   }
+  const best = Math.max(...ways.map(o => o.hits));
+  // every way that found a fair share is read in full (a sheet may hold an upright figure and a sideways one); what two ways put
+  // on the same spot is settled as between two readings
+  // (with only a couple found any way, the way that found the most, upright on a tie; turning for a single one is not worth it: a
+  // sideways reading of plain writing can make one numeral up)
+  const use = best < 3 ? [ways.reduce((a, o) => o.hits > a.hits && o.hits >= 2 ? o : a)] : ways.filter((o, k) => o.hits >= Math.max(k ? 3 : 1, best * 0.4));
+  let got = [];
+  for (const o of use) {
+    if (!o.src) Object.assign(o, turn(o.cw));
+    const part = await both(o.src, o.back, o.pre), tol = (part.dh || 30) / sc;
+    for (const r of part) { const k = got.findIndex(x => sameSpot(x, r, tol)); if (k < 0) got.push(r); else if (keepsOver(r, got[k], map)) got[k] = r; }
+  }
+  for (const o of ways) if (o.src && o.src !== cv) o.src.width = o.src.height = 0;
   cv.width = cv.height = 0;
   return got;
 }
@@ -431,9 +466,9 @@ async function specTags(t) {
   const map = specMap(t);
   t.ntag = { pages: new Map(), done: 0, total: t.pages.length, run: !!map.size, stop: false, err: '' };
   if (!map.size) { if (P().t === t) P().showNotice(); return; }
-  const key = 'ntag4:' + sp.fp,   // 4: v1.20.2 reader (results of earlier readers are not reused)
+  const key = 'ntag5:' + sp.fp,   // 5: v1.20.3 reader (results of earlier readers are not reused)
     cache = (await IDB.get(key).catch(() => null)) || {};
-  for (const k of ['ntag:', 'ntag2:', 'ntag3:']) IDB.del(k + sp.fp);
+  for (const k of ['ntag:', 'ntag2:', 'ntag3:', 'ntag4:']) IDB.del(k + sp.fp);
   const todo = [];
   for (let k = 0; k < t.pages.length; k++) {
     if (!t.doc) return;

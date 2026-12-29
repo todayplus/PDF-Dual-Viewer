@@ -105,6 +105,8 @@ async def main():
         lg = await pg.evaluate("""(() => { const P = PDV.panes[1], L = P.el.querySelector('.nleg'), v = P.view.getBoundingClientRect(), r = L.getBoundingClientRect();
           return { mode: PDV.SPEC.mode, shown: !L.hidden, rightOfView: r.left >= v.right - 1, rows: [...L.querySelectorAll('.nl-row')].map(x => x.innerText.replace(/\\s+/g, ' ')),
             hues: [...new Set([...P.t.pagesEl.querySelectorAll('.nbox')].map(b => b.style.getPropertyValue('--h')))].length, boxes: P.t.pagesEl.querySelectorAll('.nbox').length, tags: P.t.pagesEl.querySelectorAll('.ntag').length }; })()""")
+        bx = await pg.evaluate("(() => Object.fromEntries(['14', '16'].map(c => { const b = PDV.panes[1].t.pagesEl.querySelector('.nbox[data-c=\"' + c + '\"]').getBoundingClientRect(); return [c, [+b.width.toFixed(1), +b.height.toFixed(1)]]; })))()")
+        J('upright 14 / sideways 16 (vector text turned a quarter): box w,h', bx); assert bx['14'][0] > bx['14'][1] and bx['16'][1] > bx['16'][0], bx
         J('color boxes + key', lg); assert lg['mode'] == 'box' and lg['shown'] and lg['rightOfView'] and lg['boxes'] == 4 and lg['tags'] == 0 and lg['hues'] == 4 and lg['rows'] == ['10 housing', '12 hinge plate', '14 shaft', '16 spring'], lg
         # 범례 줄에 마우스 → 그 부호 상자 강조, 상자에 마우스 → 범례 줄 강조
         await pg.locator('section.pane >> nth=1').locator('.nl-row[data-c="12"]').hover(); await pg.wait_for_timeout(150)
