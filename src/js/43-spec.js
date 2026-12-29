@@ -2,7 +2,7 @@
    (the window beside it), and the reference numerals in the drawings get name tags from 【부호의 설명】 (or, failing that, the body text).
    Numerals come from the text layer when the drawings are vector art, otherwise from a digits-only OCR of the drawing pages.
    Nothing leaves the PC; found numerals are cached per document (IDB 'ntag2:' + fingerprint; the number goes up when the reader changes). ---------- */
-const SPEC = { auto: LS.get('specAuto', true), on: LS.get('ntagOn', true), w: null, wP: null };   // SPEC.dbg / dbgImg = []: collect what the numeral reader saw (tests, diagnosis)
+const SPEC = { auto: LS.get('specAuto', true), mode: LS.get('ntagMode', LS.get('ntagOn', true) === false ? 'off' : 'box'), w: null, wP: null };   // SPEC.dbg / dbgImg = []: collect what the numeral reader saw (tests, diagnosis)
 const FIG_STRONG = /【\s*(?:도|도면|図|圖)\s*[0-9０-９]+[A-Za-z]?\s*】/;
 const FIG_LABEL = String.raw`(?:(?:FIG(?:URE)?S?|Figs?|Figures?)\s*\.?\s*[0-9]+[A-Za-z]?(?:\s*(?:,|and|-)\s*[0-9]+[A-Za-z]?)*|도\s?면\s*[0-9]+[A-Za-z]?|図\s*[0-9]+[A-Za-z]?|图\s*[0-9]+[A-Za-z]?)`;
 const FIG_LINE = new RegExp(String.raw`^(?:${FIG_LABEL}\s*)+$|^(?:U\.?\s?S\.?\s+Patent\b.*)?\bSheet\s+[0-9]+\s+of\s+[0-9]+\b.*$|^[0-9]{1,3}\s*/\s*[0-9]{1,3}$`);   // a figure label alone on its line, not 'as shown in FIG. 1'
@@ -170,11 +170,11 @@ async function specSplit(P, t, auto = false) {
   if (!t2) return;
   if (effLayout() === 'f' && Q !== panes[0]) showRight(Q);
   setActive(P.i);
-  toast(`${auto ? '명세서로 보여 ' : ''}도면 ${info.draw.length}쪽을 창 ${Q.i + 1}에 따로 띄웠습니다${info.map.size ? ` · 부호 ${info.map.size}개의 이름표를 붙입니다` : ' · 부호의 설명을 찾지 못해 이름표는 붙이지 않습니다'}`, 4500);
+  toast(`${auto ? '명세서로 보여 ' : ''}도면 ${info.draw.length}쪽을 창 ${Q.i + 1}에 따로 띄웠습니다${info.map.size ? ` · 도면 속 부호에 색 상자와 명칭을 표시합니다` : ' · 부호의 설명을 찾지 못해 부호 명칭은 표시하지 않습니다'}`, 4500);
 }
 
 /* ---- numerals on the drawing pages ---- */
-const specMap = t => t.specMap ||= new Map(t.entry.spec.map);
+const specMap = t => t.specMap ||= new Map(t.entry.spec.map);   // numeral → name
 function codeFix(c, map) {            // OCR reads S as 5 now and then: 5110 → S110 when only that is a known numeral
   if (map.has(c)) return c;
   if (/^5\d{2,4}$/.test(c) && map.has('S' + c.slice(1))) return 'S' + c.slice(1);
@@ -377,13 +377,29 @@ function specDraw(t, only = null) {
   const ks = only == null ? t.pages.map((_, k) => k) : [only];
   for (const k of ks) t.pane.drawTags?.(t, k);
 }
-/* name tags beside each numeral — percent positions, so zoom needs no redraw (rotation goes through drawHls) */
-/* tag boxes are placed in the page's own units (scale 1, where a tag's text is 8.5 units high): beside the numeral, or left of it,
-   or above / below, whichever overlaps no other tag and no other numeral */
-const TAG_FS = 8.5, TAG_H = TAG_FS * 1.45 + 2;
-const tagW = s => [...s].reduce((a, ch) => a + (/[\u1100-\u11ff\u3130-\u318f\uac00-\ud7a3\u3040-\u30ff\u4e00-\u9fff]/.test(ch) ? 0.98 : ch === ' ' ? 0.3 : 0.58), 0) * TAG_FS + TAG_FS * 0.8 + 2;
-function tagHtml(t, i) {
-  const p = t.pages[i], list = t.ntag?.pages.get(i); if (!p || !list?.length || !SPEC.on) return '';
+/* ---- how the numerals are shown: 'box' — a see-through coloured box on each numeral and a key of colour → numeral → name beside
+   the page (the drawing's lines stay visible however many numerals there are); 'tag' — a name tag beside each numeral; 'off' ---- */
+const NMODES = { box: '색 상자', tag: '이름표', off: '끄기' };
+const codeParts = c => { const m = /^([A-Za-z]*)(\d+)(.*)$/.exec(c); return m ? [m[1] ? 1 : 0, m[1], +m[2], m[3]] : [2, c, 0, '']; };
+const cmpStr = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+const codeOrder = (a, b) => { const x = codeParts(a), y = codeParts(b); return x[0] - y[0] || cmpStr(x[1], y[1]) || x[2] - y[2] || cmpStr(x[3], y[3]); };
+/* colours: each numeral keeps its colour from page to page (by its place in the list), except that two numerals on the same page
+   never get look-alike colours — then the later one takes the colour farthest from those already used there */
+const NHUES = [210, 0, 120, 270, 30, 180, 300, 60, 240, 90, 330, 150, 225, 15, 135, 285, 45, 195, 315, 75, 255, 105, 345, 165];
+const hueGap = (a, b) => { const d = Math.abs(a - b) % 360; return Math.min(d, 360 - d); };
+function pageHues(t, codes) {
+  const order = t.specOrder ||= new Map([...specMap(t).keys()].sort(codeOrder).map((c, k) => [c, k]));
+  const out = new Map(), used = [];
+  for (const c of [...codes].sort(codeOrder)) {
+    let h = NHUES[(order.get(c) ?? 0) % NHUES.length];
+    if (used.some(u => hueGap(u, h) < 32)) h = NHUES.reduce((b, x) => { const d = Math.min(...used.map(u => hueGap(u, x))); return d > b.d ? { h: x, d } : b; }, { h, d: -1 }).h;
+    out.set(c, h); used.push(h);
+  }
+  return out;
+}
+/* the named numerals found on a page, in the page's own units (scale 1, with the view's rotation) */
+function pageCodes(t, i) {
+  const p = t.pages[i], list = t.ntag?.pages.get(i); if (!p || !list?.length) return null;
   const map = specMap(t), v1 = p.vp1 || p.proxy.getViewport({ scale: 1, rotation: (p.proxy.rotate + t.rot) % 360 }), W = v1.width, H = v1.height;
   const seen = new Set(), items = [];
   for (const [c0, x1, y1, x2, y2, conf] of list) {
@@ -392,7 +408,23 @@ function tagHtml(t, i) {
     const key = c + ':' + Math.round(l / 6) + ':' + Math.round(tp / 6); if (seen.has(key)) continue; seen.add(key);
     items.push({ c, name, l, r, tp, bt });
   }
-  items.sort((a, b) => a.tp - b.tp || a.l - b.l);
+  return items.length ? { items, W, H } : null;
+}
+function tagHtml(t, i) {
+  if (SPEC.mode === 'off') return '';
+  const pc = pageCodes(t, i); if (!pc) return '';
+  return SPEC.mode === 'box' ? boxHtml(t, pc) : nameTagHtml(pc);
+}
+function boxHtml(t, { items, W, H }) {
+  const pad = 1.8, hue = pageHues(t, new Set(items.map(x => x.c)));
+  return items.map(x => `<span class="nbox" data-c="${esc(x.c)}" data-name="${esc(x.name)}" title="${esc(`${x.c} ${x.name} — 누르면 명세서 본문에서 찾습니다`)}" style="--h:${hue.get(x.c)};left:${(x.l - pad) / W * 100}%;top:${(x.tp - pad) / H * 100}%;width:${(x.r - x.l + pad * 2) / W * 100}%;height:${(x.bt - x.tp + pad * 2) / H * 100}%"></span>`).join('');
+}
+/* name tags are placed in page units (a tag's text is 8.5 units high): beside the numeral, or left of it, or above / below,
+   whichever overlaps no other tag and no other numeral — percent positions, so zoom needs no redraw (rotation goes through drawHls) */
+const TAG_FS = 8.5, TAG_H = TAG_FS * 1.45 + 2;
+const tagW = s => [...s].reduce((a, ch) => a + (/[\u1100-\u11ff\u3130-\u318f\uac00-\ud7a3\u3040-\u30ff\u4e00-\u9fff]/.test(ch) ? 0.98 : ch === ' ' ? 0.3 : 0.58), 0) * TAG_FS + TAG_FS * 0.8 + 2;
+function nameTagHtml({ items, W, H }) {
+  items = [...items].sort((a, b) => a.tp - b.tp || a.l - b.l);
   const taken = items.map(x => [x.l - 1, x.tp - 1, x.r + 1, x.bt + 1]), hit = (q, skip) => taken.some((o, k) => k !== skip && q[0] < o[2] && q[2] > o[0] && q[1] < o[3] && q[3] > o[1]);
   let html = '';
   items.forEach((x, k) => {
@@ -401,20 +433,46 @@ function tagHtml(t, i) {
       [x.l, x.tp - TAG_H - 1], [x.l, x.bt + 1]].filter(([X, Y]) => X >= 0 && Y >= 0 && X + w <= W && Y + TAG_H <= H);
     const [X, Y] = spots.find(([X, Y]) => !hit([X, Y, X + w, Y + TAG_H], k)) || spots[0] || [Math.min(x.r + 2, W - w), cy - TAG_H / 2];
     taken.push([X, Y, X + w, Y + TAG_H]);
-    html += `<span class="ntag" data-c="${esc(x.c)}" title="${esc(`${x.c} ${x.name} — 누르면 명세서 본문에서 찾습니다`)}" style="left:${X / W * 100}%;top:${Y / H * 100}%">${esc(short)}</span>`;
+    html += `<span class="ntag" data-c="${esc(x.c)}" data-name="${esc(x.name)}" title="${esc(`${x.c} ${x.name} — 누르면 명세서 본문에서 찾습니다`)}" style="left:${X / W * 100}%;top:${Y / H * 100}%">${esc(short)}</span>`;
   });
   return html;
+}
+/* the key beside the page (색 상자): colour · numeral · name for the page in view; hovering a row lights its boxes, and the reverse */
+function specLegend(P) {
+  const el = P.nleg; if (!el) return;
+  const t = P.t, show = !!(t?.doc && t.entry?.spec && SPEC.mode === 'box' && specMap(t).size);
+  if (P.el.classList.contains('legend') !== show) P.el.classList.toggle('legend', show);
+  if (el.hidden === show) el.hidden = !show;
+  if (!show) { el._key = ''; return; }
+  const i = clamp(t.cur || 0, 0, t.pages.length - 1), pc = pageCodes(t, i), key = [t.id, i, pc?.items.length ?? -1, t.ntag?.run, t.ntag?.done].join(':');
+  if (el._key === key) return; el._key = key;
+  const map = specMap(t), codes = pc ? [...new Set(pc.items.map(x => x.c))].sort(codeOrder) : [], hue = pageHues(t, codes);
+  el.innerHTML = `<div class="nl-h"><b>${i + 1}쪽 부호</b><span>${codes.length ? codes.length + '개' : ''}</span></div>`
+    + (codes.length ? `<div class="nl-list">${codes.map(c => `<button class="nl-row" data-c="${esc(c)}" title="${esc(`${c} ${map.get(c)} — 누르면 명세서 본문에서 찾습니다`)}"><i style="--h:${hue.get(c)}"></i><b>${esc(c)}</b><span>${esc(map.get(c))}</span></button>`).join('')}</div>`
+      : `<p class="nl-none">${t.ntag?.run ? '부호 찾는 중…' : '이 쪽에서 찾은 부호가 없습니다'}</p>`);
+}
+function specBind(P) {
+  const el = P.nleg, light = (c, on) => {
+    const t = P.t; if (!t?.pagesEl) return;
+    for (const b of t.pagesEl.querySelectorAll(`.nbox[data-c="${CSS.escape(c)}"]`)) b.classList.toggle('on', on);
+    for (const r of el.querySelectorAll(`.nl-row[data-c="${CSS.escape(c)}"]`)) { r.classList.toggle('on', on); if (on) r.scrollIntoView({ block: 'nearest' }); }
+  };
+  let cur = null;
+  const over = e => { const g = e.target.closest('.nl-row, .nbox'); const c = g?.dataset.c || null; if (c === cur) return; if (cur) light(cur, false); cur = c; if (c) light(c, true); };
+  el.addEventListener('mouseover', over); el.addEventListener('mouseleave', () => { if (cur) light(cur, false); cur = null; });
+  P.view.addEventListener('mouseover', over);
+  el.addEventListener('click', e => { const r = e.target.closest('.nl-row'); if (r && P.t?.entry?.spec) specFind(P.t, r.dataset.c); });
 }
 function specNotice(P, t) {
   if (t.entry?.spec) {
     const g = t.ntag, sp = t.entry.spec, map = specMap(t); let html;
-    if (!map.size) html = `${icon('tag')}<span>도면 ${t.pages.length}쪽 · 【부호의 설명】을 찾지 못해 부호 이름표를 붙이지 않았습니다</span>`;
+    if (!map.size) html = `${icon('tag')}<span>도면 ${t.pages.length}쪽 · 【부호의 설명】을 찾지 못해 부호 명칭은 표시하지 않았습니다</span>`;
     else if (g?.run) html = `${icon('tag')}<span>도면 부호 찾는 중 ${g.done}/${g.total}쪽…</span><button class="btn sm" data-n="sp-stop">멈추기</button>`;
     else {
       const n = specCount(t);
-      html = `${icon('tag')}<span>도면 ${t.pages.length}쪽 · 부호 이름표 ${n}개${g?.stop ? ' (멈춤)' : ''}${g?.err ? ' · 글자 인식 실패' : ''} — ${sp.from === 'body' ? '부호의 설명이 없어 본문에 쓰인 명칭으로' : '부호의 설명에 있는 명칭으로'} 붙였습니다</span>`
-        + `<button class="btn sm" data-n="sp-tag">이름표 ${SPEC.on ? '끄기' : '켜기'}</button><button class="btn sm" data-n="sp-list">부호 목록</button>`
-        + (g?.stop ? '<button class="btn sm" data-n="sp-again">이어서 찾기</button>' : '');
+      html = `${icon('tag')}<span>도면 ${t.pages.length}쪽 · 부호 ${n}개${g?.stop ? ' (멈춤)' : ''}${g?.err ? ' · 글자 인식 실패' : ''} · 명칭: ${sp.from === 'body' ? '본문(부호의 설명 없음)' : '부호의 설명'}</span>`
+        + `<div class="nmode" role="group" aria-label="도면 부호 표시">${Object.entries(NMODES).map(([m, l]) => `<button class="btn sm${SPEC.mode === m ? ' pri' : ''}" data-n="sp-m:${m}" aria-pressed="${SPEC.mode === m}">${l}</button>`).join('')}</div>`
+        + `<button class="btn sm" data-n="sp-list">부호 목록</button>` + (g?.stop ? '<button class="btn sm" data-n="sp-again">이어서 찾기</button>' : '');
     }
     P.notice.hidden = false; P.notice.innerHTML = html + `<button class="ib sm" data-n="x" title="닫기">${icon('x')}</button>`;
     return true;
@@ -422,16 +480,22 @@ function specNotice(P, t) {
   if (!t.specN || !t.specInfo?.draw.length) return false;
   const I = t.specInfo;
   P.notice.hidden = false;
-  P.notice.innerHTML = `${icon('tag')}<span>명세서로 보입니다 — 본문 ${I.body.length}쪽 · 도면 ${I.draw.length}쪽${I.map.size ? ` · 부호 ${I.map.size}개` : ''}. 도면만 옆 창에 띄우고 부호에 이름표를 붙일 수 있습니다.</span><button class="btn sm" data-n="sp-split">도면 나눠 보기</button><button class="ib sm" data-n="x" title="닫기">${icon('x')}</button>`;
+  P.notice.innerHTML = `${icon('tag')}<span>명세서로 보입니다 — 본문 ${I.body.length}쪽 · 도면 ${I.draw.length}쪽${I.map.size ? ` · 부호 ${I.map.size}개` : ''}. 도면만 옆 창에 띄우고 도면 속 부호에 명칭을 표시할 수 있습니다.</span><button class="btn sm" data-n="sp-split">도면 나눠 보기</button><button class="ib sm" data-n="x" title="닫기">${icon('x')}</button>`;
   return true;
 }
 const specCount = t => { const map = specMap(t); let n = 0; for (const l of t.ntag?.pages.values() || []) for (const x of l) if (map.has(codeFix(x[0], map)) && (x[0].length > 1 || x[5] >= 85)) n++; return n; };
+function specMode(m) {
+  if (!NMODES[m]) return;
+  SPEC.mode = m; LS.set('ntagMode', m);
+  for (const Q of panes) { for (const x of Q.tabs) if (x.entry?.spec) specDraw(x); Q.showNotice(); }
+}
 function specAct(P, n) {
   const t = P.t; if (!t) return;
   if (n === 'sp-split') specSplit(P, t);
   else if (n === 'sp-stop') { if (t.ntag) t.ntag.stop = true; }
   else if (n === 'sp-again') { t.ntag = null; specTags(t); }
-  else if (n === 'sp-tag') { SPEC.on = !SPEC.on; LS.set('ntagOn', SPEC.on); for (const Q of panes) for (const x of Q.tabs) if (x.entry?.spec) specDraw(x); P.showNotice(); }
+  else if (n === 'sp-tag') specMode(SPEC.mode === 'box' ? 'tag' : SPEC.mode === 'tag' ? 'off' : 'box');      // pane menu: next way of showing
+  else if (n.startsWith('sp-m:')) specMode(n.slice(5));
   else if (n === 'sp-list') specList(t);
 }
 /* 부호 목록: every numeral of the description, the drawing pages it was found on, and numerals in the drawings with no name */
@@ -442,9 +506,7 @@ function specList(t) {
     if (map.has(c)) { if (c.length < 2 && x[5] < 85) continue; if (!where.has(c)) where.set(c, new Set()); where.get(c).add(k + 1); }
     else if (x[5] >= 90 && c.length >= 2) { if (!extra.has(c)) extra.set(c, new Set()); extra.get(c).add(k + 1); }
   }
-  const num = c => { const m = /^([A-Za-z]*)(\d+)(.*)$/.exec(c); return m ? [m[1] ? 1 : 0, m[1], +m[2], m[3]] : [2, c, 0, '']; };
-  const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
-  const order = (a, b) => { const x = num(a), y = num(b); return x[0] - y[0] || cmp(x[1], y[1]) || x[2] - y[2] || cmp(x[3], y[3]); };
+  const order = codeOrder;
   const pg = s => [...s].sort((a, b) => a - b).join(', ');
   const rows = [...map.keys()].sort(order).map(c => `<tr${where.has(c) ? '' : ' class="miss"'}><td>${esc(c)}</td><td>${esc(map.get(c))}</td><td>${where.has(c) ? pg(where.get(c)) + '쪽' : '—'}</td></tr>`).join('');
   const miss = [...map.keys()].filter(c => !where.has(c)).length, done = !t.ntag?.run && !t.ntag?.stop;
