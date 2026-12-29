@@ -23,7 +23,13 @@ async def fresh(ctx, pmode):
     pg = await ctx.new_page(); errs = []
     pg.on('pageerror', lambda e: errs.append('PE ' + str(e))); pg.on('console', lambda m: m.type == 'error' and errs.append(m.text[:200]))
     await pg.goto(URL); await wait(pg, '!!window.PDV', 20)
-    await pg.evaluate(f"localStorage.setItem('pdv.pmode', '{str(pmode).lower()}')"); await pg.reload(); await wait(pg, '!!window.PDV', 20); await pg.wait_for_timeout(800)
+    for _ in range(5):          # the mode is read when the app starts: set it, reload, and check that it took
+        await pg.wait_for_timeout(500)
+        async with pg.expect_navigation():
+            await pg.evaluate(f"localStorage.setItem('pdv.pmode', '{str(pmode).lower()}'); location.reload()")
+        await wait(pg, '!!window.PDV', 20); await pg.wait_for_timeout(800)
+        if await pg.evaluate("PDV.S.pmode") == pmode: break
+    assert await pg.evaluate("PDV.S.pmode") == pmode
     return pg, errs
 
 async def pick(pg, files, pane=1):
@@ -42,6 +48,7 @@ async def main():
         cases = {
             'kr colon': '【부호의 설명】\n100: 도어 개폐 장치 110: 하우징\n120 : 구동 모터, 130: 감속기\n140a, 140b: 제1·제2 회전 암 S110: 감지 단계\n【청구범위】 【청구항 1】 하우징 10: 무시',
             'kr range': '부호의 설명\n10: 본체 21~23: 롤러 30a~30c: 핀\n청구범위',
+            'kr para no + info codes': '【부호의 설명】\n【0097】100 : 도로 유고 검지 및 알림 시스템\n101 : 영상촬영부\n701 : 구동부\ni1 : 촬영이미지정보들\ni3 : 유고 상황임이 판정된 차량의 차량정보\nV : 차량(C)의 속도\n【청구범위】',
             'jp': '【符号の説明】\n１０ 本体 ２０ 蓋 ３０ ヒンジ\n【特許請求の範囲】',
             'en list': 'REFERENCE SIGNS LIST\n10 housing\n12 hinge plate\n14 shaft\n16 spring\nCLAIMS\n1. A device',
             'en colon': 'List of Reference Numerals\n10: housing; 12: hinge plate; 14: shaft\nWhat is claimed is:',
@@ -54,6 +61,8 @@ async def main():
         sr = await pg.evaluate("s => Object.fromEntries(PDV.signList(s))", cases['kr range']); assert sr.get('22') == '롤러' and sr.get('30b') == '핀', sr
         se = await pg.evaluate("s => Object.fromEntries(PDV.signList(s))", cases['en list']); assert se == {'10': 'housing', '12': 'hinge plate', '14': 'shaft', '16': 'spring'}, se
         sj = await pg.evaluate("s => Object.fromEntries(PDV.signList(s))", cases['jp']); assert sj.get('20') == '蓋', sj
+        sk = await pg.evaluate("s => Object.fromEntries(PDV.signList(s))", cases['kr para no + info codes'])
+        assert sk.get('100') == '도로 유고 검지 및 알림 시스템' and sk.get('701') == '구동부' and sk.get('i1') == '촬영이미지정보들' and sk.get('V') == '차량(C)의 속도', sk
 
         # ---- 1) 되돌리기·다시 단추 ----
         await pick(pg, [F('EP_reference.pdf')]); await wait(pg, "PDV.panes[0].t?.doc && PDV.panes[0].loadEl.hidden")
@@ -112,7 +121,11 @@ async def main():
         dp = next(P for P in s if any('(도면)' in x for x in P['tabs']))
         assert dp['pages'] == 3, dp
         tags = set(dp['tags']); J('tags', sorted(tags))
-        assert {'110=하우징', '120=구동 모터', '130=감속기', '140=회전 암', '150=센서'} <= tags, tags
+        assert {'110=하우징', '120=구동 모터', '130=감속기', '140=회전 암', '150=센서', '160=지주부'} <= tags, tags
+        # tags do not sit on each other
+        ov = await pg.evaluate("""(() => { const P = PDV.panes.find(P => P.t?.entry?.spec), out = []; for (const pe of P.t.pagesEl.querySelectorAll('.page')) { const r = [...pe.querySelectorAll('.ntag')].map(x => x.getBoundingClientRect());
+          for (let a = 0; a < r.length; a++) for (let b = a + 1; b < r.length; b++) { const A = r[a], B = r[b], w = Math.min(A.right, B.right) - Math.max(A.left, B.left), h = Math.min(A.bottom, B.bottom) - Math.max(A.top, B.top); if (w > 2 && h > 2) out.push([a, b, Math.round(w), Math.round(h)]); } } return out; })()""")
+        J('tag overlaps', ov); assert not ov, ov
         await pg.screenshot(path=os.path.join(OUT, 'spec_auto.png'))
         # 쪽마다 스크린샷 (래스터·벡터·눕힌 그림)
         for k in range(3):
@@ -149,6 +162,7 @@ async def main():
 
         # ---- 4) 목록 없는 영문(US) / 일반 문서 ----
         pg, errs = await fresh(ctx, True)
+        J('pmode/auto', await pg.evaluate("[PDV.S.pmode, PDV.SPEC.auto]"))
         await pick(pg, [F('US_nolist.pdf')])
         await wait(pg, "PDV.panes.some(P => P.t?.entry?.spec && P.t.ntag && !P.t.ntag.run)", 120); await pg.wait_for_timeout(500)
         s = await pg.evaluate(STATE); J('US (names from body)', s)
