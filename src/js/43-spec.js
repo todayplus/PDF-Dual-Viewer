@@ -10,8 +10,10 @@ const SPEC_MARK = /부\s*호\s*의\s*설\s*명|청\s*구\s*범\s*위|【\s*청\s
 const SIGN_HEAD = [/【\s*부\s*호\s*의\s*설\s*명\s*】|부\s*호\s*의\s*설\s*명|【\s*符\s*号\s*の\s*説\s*明\s*】|附\s*图\s*标\s*记\s*说\s*明|REFERENCE\s+NUMERALS/g,
   /Reference\s+Signs\s+List|List\s+of\s+Reference\s+(?:Signs|Numerals|Characters|Symbols)|(?:Description|Explanation)\s+of\s+(?:the\s+)?(?:Reference\s+)?(?:Numerals|Signs|Symbols|Characters)/gi];
 const SIGN_END = /【[^】\n]{1,24}】|청\s*구\s*범\s*위|특\s*허\s*청\s*구|What\s+is\s+claimed|We\s+claim|\bCLAIMS\b|【請求|权利要求/;
-const CODE_SRC = String.raw`(?:[A-Za-z]{1,2}\s?)?\d{1,4}[A-Za-z]?'*`;    // 110, 110a, S110, i1 (정보 부호)
-const CODE_ONE = /^[A-Za-z]{0,2}\d{1,4}[A-Za-z]?'*$/;
+const CODE_SRC = String.raw`(?:[A-Za-z]{1,2}\s?)?\d{1,4}[A-Za-z]?(?:-\d{1,2}(?!\d))?'*`;    // 110, 110a, S110, i1 (정보 부호), 115b-1 (하위 부호)
+const CODE_ONE = /^[A-Za-z]{0,2}\d{1,4}[A-Za-z]?(?:-\d{1,2})?'*$/;
+/* the characters of a word as read, keeping the hyphen of 115b-1 (but not one at either end: a bit of a leader line) */
+const codeChars = s => String(s || '').replace(/[‐‑‒–—―−]/g, '-').replace(/[^0-9A-Za-z'\-]/g, '').replace(/^-+|-+$/g, '').replace(/--+/g, '-');
 const HEADER_JUNK = /(?:공개|등록|공고)\s*(?:특허|실용신안)(?:공보)?\s*\d{2}-(?:\d{4}-)?\d{7}|^\s*-\s*\d{1,3}\s*-\s*$|^\s*\(\s*\d{1,3}\s*\)\s*$/gm;   // page numbers only on a line of their own: '지지대(170)' may end a line
 const LETTER = /[A-Za-z가-힣ぁ-んァ-ヶ一-龥]/;
 
@@ -54,6 +56,9 @@ const pageText = s => s.normalize('NFKC').replace(/[\uE000-\uF8FF\u0000-\u0008]/
 function expandCodes(s) {
   const out = [];
   for (const part of s.split(/\s*(?:,|、|및|and)\s*/)) {
+    // 115b-1, 100-2: a sub-numbered part (the number after the hyphen is the smaller); 10-12 is a range
+    const sub = part.replace(/\s+/g, '').match(/^([A-Za-z]{0,2}\d{1,4}[A-Za-z]?)-(\d{1,2})'*$/);
+    if (sub && (/[A-Za-z]$/.test(sub[1]) || +sub[2] < +sub[1].replace(/\D/g, ''))) { out.push(sub[1] + '-' + sub[2]); continue; }
     const r = part.match(/^([A-Za-z]{0,2})\s?(\d{1,4})([A-Za-z]?)'*\s*(?:~|∼|-|내지|to)\s*(?:[A-Za-z]{0,2})\s?(\d{1,4})([A-Za-z]?)'*$/);
     if (r) {
       const pre = r[1], a = +r[2], b = +r[4];
@@ -98,7 +103,7 @@ const EN_STOP = new Set(['the', 'a', 'an', 'said', 'each', 'of', 'and', 'or', 't
 function signsFromBody(text) {
   const occ = new Map();      // code → [token lists ending at the code]
   const add = (code, toks) => { if (!toks.length) return; if (!occ.has(code)) occ.set(code, []); occ.get(code).push(toks); };
-  for (const m of text.matchAll(/\(([A-Za-z]{0,2}\d{1,4}[a-z]?'*)\)/g)) {          // 한국어: 명칭(부호)
+  for (const m of text.matchAll(/\(([A-Za-z]{0,2}\d{1,4}[a-z]?(?:-\d{1,2})?'*)\)/g)) {          // 한국어: 명칭(부호)
     const before = text.slice(Math.max(0, m.index - 60), m.index).replace(/ $/, ''); if (!/[가-힣A-Za-z]$/.test(before)) continue;
     const words = before.split(/\s+/), toks = [];
     for (let k = words.length - 1; k >= 0 && toks.length < 4; k--) {
@@ -184,12 +189,13 @@ function codeFix(c, map) {            // OCR reads S as 5 now and then: 5110 →
   if (map.has(c)) return c;
   if (/^5\d{2,4}$/.test(c) && map.has('S' + c.slice(1))) return 'S' + c.slice(1);
   if (/^[1lI]\d{1,3}$/.test(c) && map.has('i' + c.slice(1))) return 'i' + c.slice(1);     // i1 read as 11
+  const h = c.replace(/^(.*[A-Za-z])(\d{1,2})$/, '$1-$2'); if (h !== c && map.has(h)) return h;      // 115b-1 read without its hyphen
   return c;
 }
 function textNums(tc) {               // numerals that are real text (vector drawings): items made of numerals only
   const out = [];
   for (const it of tc.raw.items) {
-    const s = (it.str || '').trim(); if (!s || /[^0-9A-Za-z',\s]/.test(s)) continue;
+    const s = (it.str || '').trim().replace(/[‐‑‒–—―−]/g, '-'); if (!s || /[^0-9A-Za-z',\s\-]/.test(s)) continue;
     const toks = s.split(/[\s,]+/).filter(Boolean); if (!toks.length || !toks.every(x => CODE_ONE.test(x))) continue;
     const tr = it.transform, h = it.height || Math.hypot(tr[2], tr[3]) || 8, w = it.width || h * s.length * 0.55, x = tr[4], y = tr[5];
     let pos = 0;
@@ -240,8 +246,16 @@ function keepDigits(im, hk, dropEdge) {
     const area = (b.r - b.l + 1) * (b.bt - b.tp + 1), e = hk * 0.12;
     if (digits.some(g => { const w = Math.min(b.r, g.r + e) - Math.max(b.l, g.l - e) + 1, h = Math.min(b.bt, g.bt + e) - Math.max(b.tp, g.tp - e) + 1; return w > 0 && h > 0 && w * h >= area * 0.6; })) b.keep = true;
   }
+  // the hyphen of 115b-1: a short flat stroke half-way up, between two digits close by
+  for (const b of box) {
+    if (!b || b.keep) continue;
+    const bh = b.bt - b.tp + 1, bw = b.r - b.l + 1, cy = (b.tp + b.bt) / 2;
+    if (bh > hk * 0.3 || bw < hk * 0.15 || bw > hk * 0.9) continue;
+    const mid = g => cy > g.tp + (g.bt - g.tp) * 0.25 && cy < g.bt - (g.bt - g.tp) * 0.2;
+    if (digits.some(g => g.r <= b.l + 2 && b.l - g.r < hk * 0.5 && mid(g)) && digits.some(g => g.l >= b.r - 2 && g.l - b.r < hk * 0.5 && mid(g))) { b.keep = true; b.hyphen = true; }
+  }
   for (let p = 0; p < n; p++) { const v = lab[p] > 0 && box[lab[p]].keep ? 0 : 255; d[p * 4] = d[p * 4 + 1] = d[p * 4 + 2] = v; }
-  return digits;
+  return [...digits, ...box.filter(b => b?.hyphen)];     // a hyphen joins the digits on either side into one numeral
 }
 /* a word that came out wrong (a leader line or a nearby picture or label ran into the numeral): cut it out with a margin, keep
    only digit-sized marks (and the dot over an i), wipe the rest, enlarge, and read again — returns every numeral found there */
@@ -256,7 +270,7 @@ async function rereadNum(w, src, bb, dh) {
   if (!digits.length) { c.width = c.height = 0; return []; }
   // marks in a row close together are one numeral: read each group on its own, so a stray Hangul stroke next to it can't spoil it
   const groups = [];
-  for (const g of digits.sort((a, b) => a.l - b.l)) {
+  for (const g of digits.sort((a, b) => a.l - b.l)) {     // (hyphens of 115b-1 are among them, so 115b-1 stays one group)
     const cy = (g.tp + g.bt) / 2, last = groups.find(q => g.l - q.r <= hk * 0.45 && Math.abs((q.tp + q.bt) / 2 - cy) < hk * 0.6);
     if (last) { last.r = Math.max(last.r, g.r); last.l = Math.min(last.l, g.l); last.tp = Math.min(last.tp, g.tp); last.bt = Math.max(last.bt, g.bt); }
     else groups.push({ l: g.l, r: g.r, tp: g.tp, bt: g.bt });
@@ -269,7 +283,7 @@ async function rereadNum(w, src, bb, dh) {
       SPEC.dbgImg?.push(gc.toDataURL());
       const { data } = await w.recognize(gc, {}, { blocks: true, text: false });
       for (const b of data.blocks || []) for (const para of b.paragraphs || []) for (const line of para.lines || []) for (const wd of line.words || []) {
-        const t = (wd.text || '').replace(/[^0-9A-Za-z']/g, ''); if (!CODE_ONE.test(t)) continue;
+        const t = codeChars(wd.text); if (!CODE_ONE.test(t)) continue;
         out.push({ c: t, conf: wd.confidence, bb: { x0: x0 + (gx + wd.bbox.x0) / k, y0: y0 + (gy + wd.bbox.y0) / k, x1: x0 + (gx + wd.bbox.x1) / k, y1: y0 + (gy + wd.bbox.y1) / k } });
       }
       gc.width = gc.height = 0;
@@ -284,13 +298,28 @@ async function cropRead(w, src, bb, dh) {
   const c = document.createElement('canvas'); c.width = W; c.height = H; c.getContext('2d').drawImage(src, x0, y0, W, H, 0, 0, W, H);
   try {
     const { data } = await w.recognize(c, {}, { blocks: true, text: false }); let best = null;
-    for (const b of data.blocks || []) for (const para of b.paragraphs || []) for (const line of para.lines || []) for (const wd of line.words || []) {
-      const t = (wd.text || '').replace(/[^0-9A-Za-z']/g, ''); if (!CODE_ONE.test(t)) continue;
-      const d = Math.abs((wd.bbox.x0 + wd.bbox.x1) / 2 - W / 2) + Math.abs((wd.bbox.y0 + wd.bbox.y1) / 2 - H / 2);
-      if (!best || d < best.d) best = { c: t, conf: wd.confidence, d };
+    for (const b of data.blocks || []) for (const para of b.paragraphs || []) for (const line of para.lines || []) {
+      // words of a line that nearly touch are one numeral: 115b and -1 read apart are 115b-1
+      const runs = [];
+      for (const wd of [...(line.words || [])].sort((p, q) => p.bbox.x0 - q.bbox.x0)) {
+        const r = runs[runs.length - 1];
+        if (r && wd.bbox.x0 - r.x1 < dh * 0.35) { r.t += wd.text || ''; r.x1 = wd.bbox.x1; r.conf = Math.min(r.conf, wd.confidence); r.y0 = Math.min(r.y0, wd.bbox.y0); r.y1 = Math.max(r.y1, wd.bbox.y1); }
+        else runs.push({ t: wd.text || '', x0: wd.bbox.x0, x1: wd.bbox.x1, y0: wd.bbox.y0, y1: wd.bbox.y1, conf: wd.confidence });
+      }
+      for (const r of runs) {
+        const t = codeChars(r.t); if (!CODE_ONE.test(t)) continue;
+        const d = Math.abs((r.x0 + r.x1) / 2 - W / 2) + Math.abs((r.y0 + r.y1) / 2 - H / 2);
+        if (!best || d < best.d) best = { c: t, conf: r.conf, d };
+      }
     }
     return best;
   } finally { c.width = c.height = 0; }
+}
+/* of two readings of one spot, the fuller numeral wins (115b-1 over 115b, whose -1 came apart), else the surer */
+function keepsOver(a, b, map) {
+  if (a[0] !== b[0] && map.has(a[0]) && a[0].startsWith(b[0] + '-')) return true;
+  if (a[0] !== b[0] && map.has(b[0]) && b[0].startsWith(a[0] + '-')) return false;
+  return a[5] > b[5];
 }
 /* two readings [code, x1, y1, x2, y2, conf] of the same spot: the same numeral close by, or any numerals whose boxes mostly overlap */
 function sameSpot(a, b, tol) {
@@ -314,15 +343,24 @@ async function ocrNums(t, i, w) {
   }
   const map = specMap(t);
   // read only the characters the numerals use: digits, and the letters of codes like S110 or i1
-  const wl = '0123456789' + [...new Set([...map.keys()].filter(c => /\d/.test(c)).join('').replace(/[^A-Za-z]/g, ''))].join('');
+  const wl = '0123456789' + [...new Set([...map.keys()].filter(c => /\d/.test(c)).join('').replace(/[^A-Za-z\-]/g, ''))].join('');   // and - for 115b-1
   if (SPEC.wl !== wl) { await w.setParameters({ tessedit_char_whitelist: wl }); SPEC.wl = wl; }
   const read = async (src, back, dh0 = 0, orig = src) => {
     const { data } = await w.recognize(src, {}, { blocks: true, text: false });
     const words = [];
-    for (const b of data.blocks || []) for (const para of b.paragraphs || []) for (const line of para.lines || []) for (const wd of line.words || []) {
-      const c = (wd.text || '').replace(/[^0-9A-Za-z']/g, '');
-      SPEC.dbg?.push(['w', i, wd.text, Math.round(wd.confidence), Math.round(wd.bbox.x0), Math.round(wd.bbox.y0), Math.round(wd.bbox.x1), Math.round(wd.bbox.y1)]);
-      if (/\d/.test(c) && c.length <= 10) words.push({ c, conf: wd.confidence, bb: wd.bbox });   // i1i3 (i1, i3 run together) too: the re-read splits it
+    for (const b of data.blocks || []) for (const para of b.paragraphs || []) for (const line of para.lines || []) {
+      const ws = [...(line.words || [])].sort((p, q) => p.bbox.x0 - q.bbox.x0);
+      for (let k = 0; k < ws.length; k++) {
+        const wd = ws[k], nx = ws[k + 1];
+        SPEC.dbg?.push(['w', i, wd.text, Math.round(wd.confidence), Math.round(wd.bbox.x0), Math.round(wd.bbox.y0), Math.round(wd.bbox.x1), Math.round(wd.bbox.y1)]);
+        // 115b and -1 read as two words that nearly touch: one numeral, 115b-1
+        if (nx && nx.bbox.x0 - wd.bbox.x1 < (wd.bbox.y1 - wd.bbox.y0) * 0.35 && /^[-‐‑‒–—―−]/.test((nx.text || '').trim())) {
+          const j = codeChars((wd.text || '') + (nx.text || ''));
+          if (CODE_ONE.test(j) && j.includes('-')) { words.push({ c: j, conf: Math.min(wd.confidence, nx.confidence), bb: { x0: wd.bbox.x0, y0: Math.min(wd.bbox.y0, nx.bbox.y0), x1: nx.bbox.x1, y1: Math.max(wd.bbox.y1, nx.bbox.y1) } }); k++; continue; }
+        }
+        const c = codeChars(wd.text);
+        if (/\d/.test(c) && c.length <= 10) words.push({ c, conf: wd.confidence, bb: wd.bbox });   // i1i3 (i1, i3 run together) too: the re-read splits it
+      }
     }
     // how tall a numeral is on this sheet: the well-read ones tell
     const hs = words.filter(x => x.conf >= 85 && CODE_ONE.test(x.c)).map(x => x.bb.y1 - x.bb.y0).sort((a, b) => a - b);
@@ -333,19 +371,28 @@ async function ocrNums(t, i, w) {
       // cleaned readings now and then take a serif 3 for a 5 or a 2 for a 7)
       const v = await cropRead(w, orig, bb, dh);
       SPEC.dbg?.push(['chk', i, c, v && v.c + '@' + Math.round(v.conf)]);
-      if (v && v.c !== c && v.conf >= 80 && (map.has(v.c) || !map.has(c))) { c = v.c; conf = v.conf; }
+      // …but a check that only lost the end of it (115b-1 read as 115b: the -1 came apart) does not overrule it
+      if (v && v.c !== c && v.conf >= 80 && (map.has(v.c) || !map.has(c)) && !(map.has(c) && c.startsWith(v.c))) { c = v.c; conf = v.conf; }
       const [x0, y0, x1, y1] = back(bb), hpt = (y1 - y0) / sc, wpt = (x1 - x0) / sc;
       if (hpt < 3 || hpt > 30 || wpt > hpt * 0.95 * c.length + 6) return;        // too small / large, or too wide to be the numeral
       const [pa, pb] = vp.convertToPdfPoint(x0, y1), [pc, pd] = vp.convertToPdfPoint(x1, y0), row = [c, Math.min(pa, pc), Math.min(pb, pd), Math.max(pa, pc), Math.max(pb, pd), Math.round(conf)];
       const k = out.findIndex(o => sameSpot(o, row, dh / sc));
-      if (k < 0) out.push(row); else if (row[5] > out[k][5]) out[k] = row;
+      if (k < 0) out.push(row); else if (keepsOver(row, out[k], map)) out[k] = row;
     };
     for (const x of words) {
       if (x.conf >= 80 && map.has(codeFix(x.c, map))) { await add(codeFix(x.c, map), x.conf, x.bb); continue; }
       const re = await rereadNum(w, src, x.bb, dh);
       SPEC.dbg?.push(['re', i, x.c, re.map(r => r.c + '@' + Math.round(r.conf)).join(' ')]);
       const good = re.filter(r => map.has(codeFix(r.c, map)) && r.conf >= 30);
-      if (good.length) for (const r of good) await add(codeFix(r.c, map), r.conf, r.bb);
+      const whole = codeFix(x.c, map);
+      // two readings agree on a known numeral, however unsure each was (a small 115c is often read with confidence near 0)
+      const agree = whole.length > 1 && map.has(whole) && re.some(r => codeFix(r.c, map) === whole);
+      // the box of what the re-read found: the numeral without the bit of leader line the word took in
+      const rb = re.length ? { x0: Math.min(...re.map(r => r.bb.x0)), y0: Math.min(...re.map(r => r.bb.y0)), x1: Math.max(...re.map(r => r.bb.x1)), y1: Math.max(...re.map(r => r.bb.y1)) } : x.bb;
+      if (agree) await add(whole, Math.max(50, x.conf, ...re.map(r => r.conf)), rb);
+      // the word itself is a known numeral and the re-read only found the front of it (115b of 115b-2): keep the word
+      else if (good.length && map.has(whole) && good.every(r => whole.startsWith(codeFix(r.c, map) + '-'))) await add(whole, Math.max(...good.map(r => r.conf)), rb);
+      else if (good.length) for (const r of good) await add(codeFix(r.c, map), r.conf, r.bb);
       else if (CODE_ONE.test(x.c) && x.conf >= 50) await add(x.c, x.conf, x.bb);
     }
     return { out, dh };
@@ -360,7 +407,7 @@ async function ocrNums(t, i, w) {
     SPEC.dbg?.push(['pass', i, 'digits only']);
     const b = await read(cl, back, a.dh, src); cl.width = cl.height = 0;
     const out = [...a.out];         // the drawing as drawn wins a tie: the cleaned copy is only there for what the first reading missed
-    for (const r of b.out) { const k = out.findIndex(o => sameSpot(o, r, a.dh / sc)); if (k < 0) out.push(r); else if (r[5] > out[k][5]) out[k] = r; }
+    for (const r of b.out) { const k = out.findIndex(o => sameSpot(o, r, a.dh / sc)); if (k < 0) out.push(r); else if (keepsOver(r, out[k], map)) out[k] = r; }
     return out;
   };
   let got = await both(cv, bb => [bb.x0, bb.y0, bb.x1, bb.y1]);

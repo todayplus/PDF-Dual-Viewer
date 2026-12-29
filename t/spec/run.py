@@ -50,6 +50,7 @@ async def main():
             'kr colon': '【부호의 설명】\n100: 도어 개폐 장치 110: 하우징\n120 : 구동 모터, 130: 감속기\n140a, 140b: 제1·제2 회전 암 S110: 감지 단계\n【청구범위】 【청구항 1】 하우징 10: 무시',
             'kr range': '부호의 설명\n10: 본체 21~23: 롤러 30a~30c: 핀\n청구범위',
             'kr gazette (등록공보)': '부호의 설명\n[0073] 10:터널 20:차량\n30:물체 110:차량 촬영부\n140:조사영역부\n150;제어부 160:통신부\n270:관리서버\n등록특허 10-1339456\n- 8 -',
+            'kr sub-numbers': '【부호의 설명】\n115b : 향기장치\n115b-1 : 카트리지 시스템\n115b-2 : 분사 노즐\n100-1 : 보조 장치\n10-12 : 롤러\n【청구범위】',
             'kr para no + info codes': '【부호의 설명】\n【0097】100 : 도로 유고 검지 및 알림 시스템\n101 : 영상촬영부\n701 : 구동부\ni1 : 촬영이미지정보들\ni3 : 유고 상황임이 판정된 차량의 차량정보\nV : 차량(C)의 속도\n【청구범위】',
             'jp': '【符号の説明】\n１０ 本体 ２０ 蓋 ３０ ヒンジ\n【特許請求の範囲】',
             'en list': 'REFERENCE SIGNS LIST\n10 housing\n12 hinge plate\n14 shaft\n16 spring\nCLAIMS\n1. A device',
@@ -65,6 +66,8 @@ async def main():
         sj = await pg.evaluate("s => Object.fromEntries(PDV.signList(s))", cases['jp']); assert sj.get('20') == '蓋', sj
         sg = await pg.evaluate("s => Object.fromEntries(PDV.signList(s))", cases['kr gazette (등록공보)'])
         assert sg.get('20') == '차량' and sg.get('140') == '조사영역부' and sg.get('150') == '제어부' and sg.get('270') == '관리서버' and sg.get('10') == '터널', sg
+        sn = await pg.evaluate("s => Object.fromEntries(PDV.signList(s))", cases['kr sub-numbers'])
+        assert sn.get('115b') == '향기장치' and sn.get('115b-1') == '카트리지 시스템' and sn.get('115b-2') == '분사 노즐' and sn.get('100-1') == '보조 장치' and sn.get('11') == '롤러' and '1' not in sn, sn
         sk = await pg.evaluate("s => Object.fromEntries(PDV.signList(s))", cases['kr para no + info codes'])
         assert sk.get('100') == '도로 유고 검지 및 알림 시스템' and sk.get('701') == '구동부' and sk.get('i1') == '촬영이미지정보들' and sk.get('V') == '차량(C)의 속도', sk
 
@@ -144,7 +147,7 @@ async def main():
         dp = next(P for P in s if any('(도면)' in x for x in P['tabs']))
         assert dp['pages'] == 3, dp
         tags = set(dp['tags']); J('tags', sorted(tags))
-        assert {'110=하우징', '120=구동 모터', '130=감속기', '140=회전 암', '150=센서', '160=지주부'} <= tags, tags
+        assert {'110=하우징', '120=구동 모터', '130=감속기', '140=회전 암', '150=센서', '150-1=감지 소자', '160=지주부'} <= tags, tags
         # tags do not sit on each other (이름표 방식에서)
         P2 = await pg.evaluate("PDV.panes.findIndex(P => P.t?.entry?.spec)")
         await pg.evaluate(MODE(P2, 'tag')); await pg.wait_for_timeout(300)
