@@ -34,7 +34,7 @@ def drawing(path, parts, size=(1500, 1300), rotate=False, touch=(), words=()):
         d.text((lx + 6, ly), num, font=f, fill=0)
     kf = ImageFont.truetype(KFONT, 40)
     for (x, y, txt) in words: d.text((x, y), txt, font=kf if any(ord(ch) > 0x3000 for ch in txt) else f, fill=0)   # labels in the drawing: 후행 차량, i1, i3
-    if rotate: im = im.rotate(90, expand=True)     # top of the figure at the left edge of the sheet
+    if rotate: im = im.rotate(90 if rotate is True else rotate, expand=True)     # True: top of the figure at the left edge of the sheet; -90: at the right edge
     im.save(path)
 
 PAGE_CSS = """@page{size:A4;margin:22mm 20mm}body{font:11pt/1.65 'Noto Sans CJK KR','Noto Sans CJK JP',sans-serif;color:#000}
@@ -80,7 +80,7 @@ def html_C():
     svg = ('<svg width="150mm" height="120mm" viewBox="0 0 600 480" xmlns="http://www.w3.org/2000/svg" font-family="DejaVu Sans" font-size="20">'
            '<rect x="40" y="40" width="400" height="360" fill="none" stroke="#000" stroke-width="3"/><text x="470" y="50">10</text><line x1="440" y1="60" x2="465" y2="48" stroke="#000"/>'
            '<rect x="100" y="120" width="160" height="60" fill="none" stroke="#000"/><text x="290" y="120">12</text>'
-           '<circle cx="180" cy="290" r="40" fill="none" stroke="#000"/><text x="240" y="300">14</text><text x="120" y="380">16</text>'
+           '<circle cx="180" cy="290" r="40" fill="none" stroke="#000"/><text x="240" y="300">14</text><text x="120" y="380" transform="rotate(-90 120 380)">16</text>'
            '<text x="250" y="460" font-size="24">FIG. 1</text></svg>')
     return f"""<!doctype html><meta charset="utf-8"><title>EP</title><style>{PAGE_CSS}</style>
 <p><b>DESCRIPTION</b></p>{body}<p><b>REFERENCE SIGNS LIST</b></p><p>10 housing</p><p>12 hinge plate</p><p>14 shaft</p><p>16 spring</p>
@@ -101,7 +101,7 @@ async def main():
             words=[(330, 972, '후행 차량'), (520, 972, '160'), (760, 640, 'i1, i3'), (820, 860, '150-1')])   # 160 right after Hangul words (read as one word), i1 next to i3
     drawing(os.path.join(HERE, 'd3.png'), [('120', (220, 260, 650, 560)), ('130', (720, 640, 1080, 900))], size=(1600, 1150), rotate=True)
     drawing(os.path.join(HERE, 'b1.png'), [('10', (220, 260, 820, 900)), ('20', (300, 330, 600, 520))])
-    drawing(os.path.join(HERE, 'b2.png'), [('30', (240, 300, 600, 560)), ('40', (700, 700, 1050, 950)), ('50', (260, 760, 560, 1000))])
+    drawing(os.path.join(HERE, 'b2.png'), [('30', (240, 300, 600, 560)), ('40', (700, 700, 1050, 950)), ('50', (260, 760, 560, 1000))], rotate=-90)   # set sideways the other way (turned clockwise)
     thin_serif(os.path.join(HERE, 'b3.png'))
     drawing(os.path.join(HERE, 'u1.png'), [('12', (220, 260, 700, 600)), ('20', (760, 330, 1050, 520))])
     files = {'명세서_자체.pdf': html_A(), '공개특허_KIPRIS.pdf': html_B(), 'EP_reference.pdf': html_C(), 'US_nolist.pdf': html_D(), '일반문서.pdf': html_E()}
