@@ -1,7 +1,7 @@
 /* ---------- 명세서 도면 나눠 보기: a patent specification or gazette is split into its body (the original, left) and a drawings-only copy
    (the window beside it), and the reference numerals in the drawings get name tags from 【부호의 설명】 (or, failing that, the body text).
    Numerals come from the text layer when the drawings are vector art, otherwise from a digits-only OCR of the drawing pages.
-   Nothing leaves the PC; found numerals are cached per document (IDB 'ntag:' + fingerprint). ---------- */
+   Nothing leaves the PC; found numerals are cached per document (IDB 'ntag2:' + fingerprint; the number goes up when the reader changes). ---------- */
 const SPEC = { auto: LS.get('specAuto', true), on: LS.get('ntagOn', true), w: null, wP: null };   // SPEC.dbg / dbgImg = []: collect what the numeral reader saw (tests, diagnosis)
 const FIG_STRONG = /【\s*(?:도|도면|図|圖)\s*[0-9０-９]+[A-Za-z]?\s*】/;
 const FIG_LABEL = String.raw`(?:(?:FIG(?:URE)?S?|Figs?|Figures?)\s*\.?\s*[0-9]+[A-Za-z]?(?:\s*(?:,|and|-)\s*[0-9]+[A-Za-z]?)*|도\s?면\s*[0-9]+[A-Za-z]?|図\s*[0-9]+[A-Za-z]?|图\s*[0-9]+[A-Za-z]?)`;
@@ -341,7 +341,9 @@ async function specTags(t) {
   const map = specMap(t);
   t.ntag = { pages: new Map(), done: 0, total: t.pages.length, run: !!map.size, stop: false, err: '' };
   if (!map.size) { if (P().t === t) P().showNotice(); return; }
-  const key = 'ntag:' + sp.fp, cache = (await IDB.get(key).catch(() => null)) || {};
+  const key = 'ntag2:' + sp.fp,   // 2: v1.19.1 reader (results of the v1.19.0 reader are not reused)
+    cache = (await IDB.get(key).catch(() => null)) || {};
+  IDB.del('ntag:' + sp.fp);
   const todo = [];
   for (let k = 0; k < t.pages.length; k++) {
     if (!t.doc) return;
