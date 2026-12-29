@@ -41,7 +41,7 @@ const PANE_HTML = `
       <hr>
       <button data-m="ocr">글자 인식 (OCR)…</button>
       <button data-m="spec">명세서 도면 나눠 보기</button>
-      <button data-m="ntag" hidden>부호 이름표 켜기·끄기</button>
+      <button data-m="ntag" hidden>부호 표시 바꾸기 (색 상자·이름표·끄기)</button>
       <button data-m="nlist" hidden>도면 부호 목록…</button>
       <button data-m="extract">쪽 추출…</button>
       <button data-m="merge">PDF 합치기…</button>
@@ -87,6 +87,7 @@ const PANE_HTML = `
       </div>
     </div>
   </div>
+  <aside class="nleg" hidden aria-label="도면 부호 색 상자 범례"></aside>
   <div class="loading" hidden><div class="spin"></div><span class="ltext">불러오는 중…</span><button class="btn sm lcancel" hidden>중지</button></div>
 </div>`;
 
@@ -172,7 +173,8 @@ class Pane {
     this.view.addEventListener('wheel', e => { if ((e.ctrlKey || e.metaKey) && this.doc) { e.preventDefault(); this.zoomAt(e.deltaY < 0 ? 1.1 : 1 / 1.1, e); } }, { passive: false });
     this.initPinch();
     this.view.addEventListener('pointerdown', e => this.onDown(e));
-    this.view.addEventListener('click', e => { const g = e.target.closest('.ntag'); if (g && this.t?.entry?.spec) specFind(this.t, g.dataset.c); });
+    this.view.addEventListener('click', e => { const g = e.target.closest('.ntag, .nbox'); if (g && this.t?.entry?.spec) specFind(this.t, g.dataset.c); });
+    this.nleg = $('.nleg', this.el); specBind(this);
     this.view.addEventListener('pointerup', e => this.onUp(e));
     this.el.addEventListener('dragover', e => { if ([...e.dataTransfer.types].includes('Files')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; this.el.classList.add('drag'); } });
     this.el.addEventListener('dragleave', e => { if (!this.el.contains(e.relatedTarget)) this.el.classList.remove('drag'); });
@@ -444,6 +446,7 @@ class Pane {
     const old = t.pages[t.thAct]; if (old) old.th.classList.remove('on');
     const p = t.pages[t.cur]; if (!p) return;
     p.th.classList.add('on'); t.thAct = t.cur;
+    if (t.entry?.spec) specLegend(this);
     if (this.sideOn && this.sideTab === 'thumbs') { const b = this.thumbBox, top = p.th.offsetTop, bot = top + p.th.offsetHeight; if (top < b.scrollTop + 40) b.scrollTop = top - 48; else if (bot > b.scrollTop + b.clientHeight) b.scrollTop = bot - b.clientHeight + 8; }
   }
 
@@ -682,7 +685,7 @@ class Pane {
     if (e.pointerType !== 'touch' && (e.button === 1 || (e.button === 0 && (S.mode === 'hand' || HAND.space)))) { this.startPan(e); return; }
     if (e.button !== 0) return;
     this._down = { x: e.clientX, y: e.clientY };
-    if (e.target.closest('.ntag')) return;
+    if (e.target.closest('.ntag, .nbox')) return;
     const pageEl = e.target.closest('.page');
     if (S.mode === 'area' && pageEl) { e.preventDefault(); this.dragArea(e, pageEl); return; }
     e.target.closest('.textLayer')?.classList.add('selecting');
@@ -942,6 +945,7 @@ class Pane {
   showNotice() {
     const t = this.t;
     if (t?.doc && !t.noticeOff && t.entry?.mailId && mailNotice(this, t)) return;
+    specLegend(this);
     if (t?.doc && !t.noticeOff && specNotice(this, t)) return;
     if (!t?.doc || t.noticeOff || !t.scanned) { this.notice.hidden = true; return; }
     const done = t.ocr.size;

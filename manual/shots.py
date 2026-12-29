@@ -294,7 +294,7 @@ async def main():
         async def R4(sel): return await p4.evaluate("s=>{const e=document.querySelector(s); if(!e) return null; const r=e.getBoundingClientRect(); return {x:r.left,y:r.top,w:r.width,h:r.height}}", sel)
         pg_keep = pg; pg = p4
         top = (await R4('section.pane'))['y']
-        await shot('specsplit', {'x': 0, 'y': top, 'w': W, 'h': H - top}, [(1, await R4('section.pane:nth-of-type(2) .notice [data-n=sp-list]'), 'l'), (2, await R4('section.pane:nth-of-type(2) .ntag[data-c="140"]'), 'r')])
+        await shot('specsplit', {'x': 0, 'y': top, 'w': W, 'h': H - top}, [(1, await R4('section.pane:nth-of-type(2) .notice [data-n=sp-list]'), 'c'), (2, await R4('section.pane:nth-of-type(2) .nleg .nl-h'), 'l'), (3, await R4('section.pane:nth-of-type(2) .notice .nmode'), 'c')])
         pg = pg_keep; await c4.close()
 
         # shortcuts shown in the app's help

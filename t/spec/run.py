@@ -9,7 +9,8 @@ def J(*a): print(json.dumps(a, ensure_ascii=False), flush=True)
 
 STATE = """() => PDV.panes.map(P => ({ i: P.i + 1, tabs: P.tabs.map(t => t.name + (t === P.t ? '*' : '') + (t.dirty ? '●' : '')),
   pages: P.t?.pages.length || 0, notice: P.notice.hidden ? '' : P.notice.innerText.replace(/\\s+/g, ' ').slice(0, 140),
-  tags: P.t ? [...P.t.pagesEl.querySelectorAll('.ntag')].map(x => x.dataset.c + '=' + x.textContent) : [] }))"""
+  tags: P.t ? [...P.t.pagesEl.querySelectorAll('.ntag, .nbox')].map(x => x.dataset.c + '=' + x.dataset.name) : [] }))"""
+MODE = lambda P, m: f"PDV.panes[{P}].notice.querySelector('[data-n=\"sp-m:{m}\"]').click()"
 
 async def wait(pg, js, s=60):
     for _ in range(s * 4):
@@ -94,15 +95,33 @@ async def main():
         s = await pg.evaluate(STATE); J('EP split', s)
         assert any('EP_reference (도면).pdf*' in x for P in s for x in P['tabs']) and sorted(s[1]['tags']) == sorted(['10=housing', '12=hinge plate', '14=shaft', '16=spring']), s
         await pg.screenshot(path=os.path.join(OUT, 'spec_ep.png'))
-        # 이름표 누르면 본문에서 찾기
-        await pg.locator('section.pane >> nth=1').locator('.ntag[data-c="12"]').first.click(); await pg.wait_for_timeout(800)
-        J('tag click → search in source', await pg.evaluate("({ q: PDV.panes[0].sq.value, n: PDV.panes[0].t.search.m.length, bar: !PDV.panes[0].sbar.hidden })"))
+        # 색 상자(기본): 부호마다 색 상자 + 오른쪽 범례
+        lg = await pg.evaluate("""(() => { const P = PDV.panes[1], L = P.el.querySelector('.nleg'), v = P.view.getBoundingClientRect(), r = L.getBoundingClientRect();
+          return { mode: PDV.SPEC.mode, shown: !L.hidden, rightOfView: r.left >= v.right - 1, rows: [...L.querySelectorAll('.nl-row')].map(x => x.innerText.replace(/\\s+/g, ' ')),
+            hues: [...new Set([...P.t.pagesEl.querySelectorAll('.nbox')].map(b => b.style.getPropertyValue('--h')))].length, boxes: P.t.pagesEl.querySelectorAll('.nbox').length, tags: P.t.pagesEl.querySelectorAll('.ntag').length }; })()""")
+        J('color boxes + key', lg); assert lg['mode'] == 'box' and lg['shown'] and lg['rightOfView'] and lg['boxes'] == 4 and lg['tags'] == 0 and lg['hues'] == 4 and lg['rows'] == ['10 housing', '12 hinge plate', '14 shaft', '16 spring'], lg
+        # 범례 줄에 마우스 → 그 부호 상자 강조, 상자에 마우스 → 범례 줄 강조
+        await pg.locator('section.pane >> nth=1').locator('.nl-row[data-c="12"]').hover(); await pg.wait_for_timeout(150)
+        h1 = await pg.evaluate("[...PDV.panes[1].t.pagesEl.querySelectorAll('.nbox.on')].map(b => b.dataset.c)")
+        await pg.locator('section.pane >> nth=1').locator('.nbox[data-c="14"]').hover(); await pg.wait_for_timeout(150)
+        h2 = await pg.evaluate("[[...PDV.panes[1].el.querySelectorAll('.nl-row.on')].map(b => b.dataset.c), [...PDV.panes[1].t.pagesEl.querySelectorAll('.nbox.on')].map(b => b.dataset.c)]")
+        J('hover key/box', h1, h2); assert h1 == ['12'] and h2 == [['14'], ['14']]
+        await pg.screenshot(path=os.path.join(OUT, 'spec_ep_box.png'))
+        # 상자를 누르면 본문에서 찾기
+        await pg.locator('section.pane >> nth=1').locator('.nbox[data-c="12"]').first.click(); await pg.wait_for_timeout(800)
+        J('box click → search in source', await pg.evaluate("({ q: PDV.panes[0].sq.value, n: PDV.panes[0].t.search.m.length, bar: !PDV.panes[0].sbar.hidden })"))
         assert await pg.evaluate("PDV.panes[0].t.search.m.length") > 5
-        # 이름표 끄기/켜기
-        await pg.evaluate("PDV.panes[1].notice.querySelector('[data-n=sp-tag]').click()"); await pg.wait_for_timeout(200)
-        off = await pg.evaluate("PDV.panes[1].t.pagesEl.querySelectorAll('.ntag').length")
-        await pg.evaluate("PDV.panes[1].notice.querySelector('[data-n=sp-tag]').click()"); await pg.wait_for_timeout(200)
-        on = await pg.evaluate("PDV.panes[1].t.pagesEl.querySelectorAll('.ntag').length"); J('tags off/on', off, on); assert off == 0 and on == 4
+        # 표시 방식: 이름표 / 끄기 / 색 상자
+        cnt = "[PDV.panes[1].t.pagesEl.querySelectorAll('.nbox').length, PDV.panes[1].t.pagesEl.querySelectorAll('.ntag').length, !PDV.panes[1].el.querySelector('.nleg').hidden, PDV.panes[1].el.querySelector('.nmode .pri')?.textContent]"
+        res = {}
+        for m in ['tag', 'off', 'box']:
+            await pg.evaluate(MODE(1, m)); await pg.wait_for_timeout(300); res[m] = await pg.evaluate(cnt)
+        J('modes', res, await pg.evaluate("localStorage.getItem('pdv.ntagMode')"))
+        assert res == {'tag': [0, 4, False, '이름표'], 'off': [0, 0, False, '끄기'], 'box': [4, 0, True, '색 상자']}, res
+        # 이름표를 누르면 본문에서 찾기
+        await pg.evaluate(MODE(1, 'tag')); await pg.wait_for_timeout(300)
+        await pg.locator('section.pane >> nth=1').locator('.ntag[data-c="14"]').first.click(); await pg.wait_for_timeout(800)
+        J('tag click → search', await pg.evaluate("PDV.panes[0].sq.value")); assert 'shaft' in await pg.evaluate("PDV.panes[0].sq.value")
         # 부호 목록
         await pg.evaluate("PDV.panes[1].notice.querySelector('[data-n=sp-list]').click()"); await pg.wait_for_timeout(300)
         J('list dialog', await pg.evaluate("document.querySelector('#dlg').innerText.replace(/\\s+/g,' ').slice(0,300)"))
@@ -110,6 +129,7 @@ async def main():
         # 확대해도 이름표 자리 유지 (퍼센트 위치)
         await pg.evaluate("PDV.panes[1].setScale(1.6)"); await pg.wait_for_timeout(600)
         J('zoomed tag font', await pg.evaluate("getComputedStyle(PDV.panes[1].t.pagesEl.querySelector('.ntag')).fontSize"))
+        await pg.evaluate(MODE(1, 'box')); await pg.wait_for_timeout(200)
         J('errors', errs); assert not errs
         await pg.close()
 
@@ -122,10 +142,13 @@ async def main():
         assert dp['pages'] == 3, dp
         tags = set(dp['tags']); J('tags', sorted(tags))
         assert {'110=하우징', '120=구동 모터', '130=감속기', '140=회전 암', '150=센서', '160=지주부'} <= tags, tags
-        # tags do not sit on each other
+        # tags do not sit on each other (이름표 방식에서)
+        P2 = await pg.evaluate("PDV.panes.findIndex(P => P.t?.entry?.spec)")
+        await pg.evaluate(MODE(P2, 'tag')); await pg.wait_for_timeout(300)
         ov = await pg.evaluate("""(() => { const P = PDV.panes.find(P => P.t?.entry?.spec), out = []; for (const pe of P.t.pagesEl.querySelectorAll('.page')) { const r = [...pe.querySelectorAll('.ntag')].map(x => x.getBoundingClientRect());
           for (let a = 0; a < r.length; a++) for (let b = a + 1; b < r.length; b++) { const A = r[a], B = r[b], w = Math.min(A.right, B.right) - Math.max(A.left, B.left), h = Math.min(A.bottom, B.bottom) - Math.max(A.top, B.top); if (w > 2 && h > 2) out.push([a, b, Math.round(w), Math.round(h)]); } } return out; })()""")
         J('tag overlaps', ov); assert not ov, ov
+        await pg.evaluate(MODE(P2, 'box')); await pg.wait_for_timeout(300)
         await pg.screenshot(path=os.path.join(OUT, 'spec_auto.png'))
         # 쪽마다 스크린샷 (래스터·벡터·눕힌 그림)
         for k in range(3):

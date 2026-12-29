@@ -262,7 +262,22 @@ kbd{font:13px/1.2 var(--f);color:var(--mute);border:1px solid var(--line);border
 .nt{position:absolute;inset:0;z-index:4;pointer-events:none;overflow:hidden}
 .ntag{position:absolute;pointer-events:auto;cursor:pointer;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 .4em;border-radius:4px;background:rgb(255 244 179/.94);border:1px solid #d9a400;color:#4d3800;font:600 clamp(9px,calc(var(--scale-factor,1)*8.5px),15px)/1.45 system-ui,'Malgun Gothic',sans-serif;box-shadow:0 1px 2px rgb(0 0 0/.15)}
 .ntag:hover{background:#ffe26e;z-index:1}.night .ntag{background:#3b3209;color:#ffe9a6;border-color:#8a6d00}
-.mode-area .ntag,.mode-hand .ntag,.selecting~.nt .ntag{pointer-events:none}
+.mode-area .ntag,.mode-hand .ntag,.mode-area .nbox,.mode-hand .nbox{pointer-events:none}
+.nbox{position:absolute;border-radius:3px;background:hsl(var(--h) 92% 55% / .28);box-shadow:0 0 0 1.5px hsl(var(--h) 85% 38% / .95);pointer-events:auto;cursor:pointer;transition:background .12s}
+.nbox.on{background:hsl(var(--h) 95% 55% / .55);box-shadow:0 0 0 3px hsl(var(--h) 85% 38%)}
+.nleg{width:210px;flex:none;display:flex;flex-direction:column;min-height:0;background:var(--side);border-left:1px solid var(--line);font-size:13px}
+.nleg[hidden]{display:none}
+.nl-h{display:flex;justify-content:space-between;align-items:baseline;padding:9px 12px 7px;border-bottom:1px solid var(--line)}.nl-h span{color:var(--mute);font-size:12px}
+.nl-list{flex:1;overflow:auto;padding:4px}
+.nl-row{display:flex;align-items:flex-start;gap:7px;width:100%;text-align:left;padding:5px 6px;border:0;border-radius:6px;background:none;color:inherit;font:inherit;line-height:1.35;cursor:pointer}
+.nl-row:hover,.nl-row.on{background:var(--hover)}
+.nl-row i{width:15px;height:12px;margin-top:2px;flex:none;border-radius:3px;background:hsl(var(--h) 92% 55% / .4);box-shadow:inset 0 0 0 2px hsl(var(--h) 85% 38%)}
+.nl-row b{min-width:2.4em;flex:none;font-variant-numeric:tabular-nums}
+.nl-row span{min-width:0;overflow-wrap:anywhere}
+.nl-none{margin:0;padding:12px;color:var(--mute)}
+.nmode{display:flex;gap:2px}
+@container (max-width:560px){.nleg{width:150px}}
+@container (max-width:430px){.nleg{display:none}}
 .ntlist{max-height:min(55vh,520px);overflow:auto}.ntlist tr.miss td{color:#999}
 .hb{position:absolute;border-radius:2px}.hb.ul,.hb.so{border-radius:0}
 .hb.sel{outline:2px solid var(--pink);outline-offset:1px}
