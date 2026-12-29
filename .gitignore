@@ -21,3 +21,5 @@ t/html/*.html
 t/html/*.htm
 t/html/보고서_files/
 t/html/sub/
+t/spec/*.pdf
+t/spec/*.png

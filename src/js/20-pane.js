@@ -40,6 +40,9 @@ const PANE_HTML = `
       <button data-m="redo">다시 실행 <kbd>Ctrl Y</kbd></button>
       <hr>
       <button data-m="ocr">글자 인식 (OCR)…</button>
+      <button data-m="spec">명세서 도면 나눠 보기</button>
+      <button data-m="ntag" hidden>부호 이름표 켜기·끄기</button>
+      <button data-m="nlist" hidden>도면 부호 목록…</button>
       <button data-m="extract">쪽 추출…</button>
       <button data-m="merge">PDF 합치기…</button>
       <hr>
@@ -86,6 +89,10 @@ const PANE_HTML = `
   </div>
   <div class="loading" hidden><div class="spin"></div><span class="ltext">불러오는 중…</span><button class="btn sm lcancel" hidden>중지</button></div>
 </div>`;
+
+/* undo history of a document's marks: { s: JSON of [marks, removed refs], l: what the change was } */
+const undoState = t => JSON.stringify([t.hls, [...t.removed]]);
+function pushUndo(t, label) { if (!t) return; t.undoS.push({ s: undoState(t), l: label }); if (t.undoS.length > 80) t.undoS.shift(); t.redoS = []; }
 
 class Tab {
   constructor(P, entry) {
@@ -160,11 +167,12 @@ class Pane {
     this.tocEl.onclick = e => this.tocClick(e);
     this.tabbar.addEventListener('click', e => { const x = e.target.closest('[data-x]'); if (x) { const t = this.tabs.find(t => t.id === x.dataset.x); if (t) this.closeTab(t); return; } const b = e.target.closest('[data-tab]'); if (b) this.switchTo(this.tabs.find(t => t.id === b.dataset.tab)); if (e.target.closest('.tadd')) pickFiles(this); });
     this.tabbar.addEventListener('auxclick', e => { const b = e.target.closest('[data-tab]'); if (b && e.button === 1) { const t = this.tabs.find(t => t.id === b.dataset.tab); if (t) this.closeTab(t); } });
-    this.notice.onclick = e => { const a = e.target.closest('[data-n]'); if (!a) return; const n = a.dataset.n; if (n === 'ocr') ocrDialog(this); else if (n === 'x') { this.notice.hidden = true; if (this.t) this.t.noticeOff = true; } else mailAct(this, n); };
+    this.notice.onclick = e => { const a = e.target.closest('[data-n]'); if (!a) return; const n = a.dataset.n; if (n === 'ocr') ocrDialog(this); else if (n === 'x') { this.notice.hidden = true; if (this.t) this.t.noticeOff = true; } else if (n.startsWith('sp-')) specAct(this, n); else mailAct(this, n); };
     this.view.addEventListener('scroll', () => this.onScroll(), { passive: true });
     this.view.addEventListener('wheel', e => { if ((e.ctrlKey || e.metaKey) && this.doc) { e.preventDefault(); this.zoomAt(e.deltaY < 0 ? 1.1 : 1 / 1.1, e); } }, { passive: false });
     this.initPinch();
     this.view.addEventListener('pointerdown', e => this.onDown(e));
+    this.view.addEventListener('click', e => { const g = e.target.closest('.ntag'); if (g && this.t?.entry?.spec) specFind(this.t, g.dataset.c); });
     this.view.addEventListener('pointerup', e => this.onUp(e));
     this.el.addEventListener('dragover', e => { if ([...e.dataTransfer.types].includes('Files')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; this.el.classList.add('drag'); } });
     this.el.addEventListener('dragleave', e => { if (!this.el.contains(e.relatedTarget)) this.el.classList.remove('drag'); });
@@ -227,6 +235,7 @@ class Pane {
     this.fname.textContent = t?.doc ? t.name : '파일 선택'; this.fbtn.title = t?.entry ? (t.entry.path || '') + t.name : '파일 선택';
     $('[data-m="matt"]', this.mmenu).hidden = !MAILS.get(t?.entry?.mailId)?.atts.length;
     $('[data-m="msaveset"]', this.mmenu).hidden = !t?.entry?.mailId;
+    $('[data-m="spec"]', this.mmenu).hidden = !!t?.entry?.spec; $('[data-m="ntag"]', this.mmenu).hidden = $('[data-m="nlist"]', this.mmenu).hidden = !t?.entry?.spec;
     this.ptot.textContent = '/ ' + (t?.pages.length || 0);
     this.setDirtyUI(); this.renderTabbar(); this.renderList(); this.renderToc(); this.renderThbar(); this.updZoom(); this.showNotice();
     if (t?.doc) {
@@ -334,7 +343,7 @@ class Pane {
       if (oc?.pages) { for (const [i, tc] of oc.pages) if (t.pages[i]) t.ocr.set(+i, tc); t.ocrLangs = oc.langs; }
     }
     if (t.restoreSnap) { t.hls = t.restoreSnap.hls.map(h => ({ ...h })); t.removed = new Set(t.restoreSnap.removed || []); t.dirty = true; t.restoreSnap = null; }
-    if (t.entry.isNew) t.dirty = true;
+    if (t.entry.isNew && !t.entry.view) t.dirty = true;   // a drawings-only view (명세서 도면 나눠 보기) is not unsaved work until it is marked
     if (t === this.t) {
       this.showEmpty(false);
       this.setFit(t.fit || 'width');
@@ -603,6 +612,13 @@ class Pane {
     for (const h of list) for (const R of h.rects) { const [l, tp, w, hh] = box(v1, R, h.k || 'hl'); th += `<i style="left:${l / v1.width * 100}%;top:${tp / v1.height * 100}%;width:${w / v1.width * 100}%;height:${Math.max(1.5, hh / v1.height * 100)}%;background:${rgbCss(h.rgb)}"></i>`; }
     $('.thl', p.th).innerHTML = th;
     $('.tn', p.th).innerHTML = `${i + 1}${list.length ? `<b>${list.length}</b>` : ''}`;
+    if (t.ntag) this.drawTags(t, i);
+  }
+  drawTags(t, i) {   // 도면 부호 이름표 (43-spec)
+    const p = t.pages[i]; if (!p) return;
+    const html = tagHtml(t, i); if (!html && !p.nt) return;
+    if (!p.nt) { p.nt = document.createElement('div'); p.nt.className = 'nt'; p.el.append(p.nt); }
+    p.nt.innerHTML = html;
   }
   redrawAll(t = this.t) {
     if (!t) return;
@@ -627,12 +643,19 @@ class Pane {
   redrawMarks(t = this.t) { if (!t || t !== this.t) return; for (let i = 0; i < t.pages.length; i++) if (t.pages[i].tlEl) this.drawMarks(t, i); }
 
   /* --- highlight editing --- */
-  snap() { const t = this.t; t.undoS.push(JSON.stringify([t.hls, [...t.removed]])); if (t.undoS.length > 80) t.undoS.shift(); t.redoS = []; }
+  snap(label = '표시 바꾸기') { pushUndo(this.t, label); updUndoUI(); }
   changed(t = this.t) { this.redrawAll(t); t.dirty = true; this.setDirtyUI(); saveDraft(t); }
-  undo() { const t = this.t; if (!t) return; const s = t.undoS.pop(); if (!s) { toast('되돌릴 작업이 없습니다'); return; } t.redoS.push(JSON.stringify([t.hls, [...t.removed]])); this.restore(s); }
-  redo() { const t = this.t; if (!t) return; const s = t.redoS.pop(); if (!s) { toast('다시 실행할 작업이 없습니다'); return; } t.undoS.push(JSON.stringify([t.hls, [...t.removed]])); this.restore(s); }
+  // a snapshot that matches the marks as they are now (e.g. a note field that was focused but not changed) is skipped
+  undo() { this.travel(this.t?.undoS, this.t?.redoS, '되돌릴 작업이 없습니다', '되돌렸습니다'); }
+  redo() { this.travel(this.t?.redoS, this.t?.undoS, '다시 실행할 작업이 없습니다', '다시 실행했습니다'); }
+  travel(from, to, none, done) {
+    const t = this.t; if (!t || !from) return;
+    const cur = undoState(t); let e; while ((e = from.pop()) && e.s === cur);
+    if (!e) { toast(none); updUndoUI(); return; }
+    to.push({ s: cur, l: e.l }); this.restore(e.s); toast(`${done} — ${e.l}`, 1600);
+  }
   restore(s) { hidePops(); const [h, r] = JSON.parse(s); this.t.hls = h; this.t.removed = new Set(r); this.changed(); }
-  addHls(list) { const t = this.t; if (!list.length) return; this.snap(); for (const h of list) t.hls.push({ id: uid(), ref: null, mod: false, note: '', label: '', k: 'hl', text: '', ...h }); this.changed(); }
+  addHls(list, label = list.length > 1 ? `표시 ${list.length}개 추가` : '표시 추가') { const t = this.t; if (!list.length) return; this.snap(label); for (const h of list) t.hls.push({ id: uid(), ref: null, mod: false, note: '', label: '', k: 'hl', text: '', ...h }); this.changed(); }
   hlFromSelection(ci, kind = S.kind) {
     const res = selRects(this); if (!res) return false;
     this.addHls(res.map(r => ({ page: r.i, rects: r.rects, rgb: [...COLORS[ci].rgb], text: r.text, k: kind })));
@@ -641,12 +664,12 @@ class Pane {
   }
   async addArea(i, R) {
     const t = this.t, h = { id: uid(), page: i, rects: [R], rgb: [...COLORS[S.color].rgb], k: 'hl', text: '', note: '', label: '', ref: null, mod: false, area: true };
-    this.snap(); t.hls.push(h); this.changed();
+    this.snap('영역 표시'); t.hls.push(h); this.changed();
     const tc = await textOf(t, i); h.text = textInRects(tc.raw, h.rects); this.renderList();
   }
-  delHl(h) { const t = this.t; this.snap(); t.hls = t.hls.filter(x => x.id !== h.id); if (h.ref) t.removed.add(h.ref); if (S.hlCur?.h.id === h.id) hidePops(); this.changed(); }
-  editHl(h, patch) { this.snap(); Object.assign(h, patch); if (h.ref) h.mod = true; this.changed(); }
-  clearAll() { const t = this.t; this.snap(); for (const h of t.hls) if (h.ref) t.removed.add(h.ref); t.hls = []; hidePops(); this.changed(); }
+  delHl(h) { const t = this.t; this.snap('표시 지우기'); t.hls = t.hls.filter(x => x.id !== h.id); if (h.ref) t.removed.add(h.ref); if (S.hlCur?.h.id === h.id) hidePops(); this.changed(); }
+  editHl(h, patch) { this.snap(patch.rgb ? '색 바꾸기' : patch.k ? '표시 종류 바꾸기' : '표시 고치기'); Object.assign(h, patch); if (h.ref) h.mod = true; this.changed(); }
+  clearAll() { const t = this.t; this.snap('표시 모두 지우기'); for (const h of t.hls) if (h.ref) t.removed.add(h.ref); t.hls = []; hidePops(); this.changed(); }
   hitHl(e) {
     const t = this.t, el = document.elementFromPoint(e.clientX, e.clientY), pageEl = el?.closest('.page');
     if (!pageEl || !this.view.contains(pageEl)) return null;
@@ -659,6 +682,7 @@ class Pane {
     if (e.pointerType !== 'touch' && (e.button === 1 || (e.button === 0 && (S.mode === 'hand' || HAND.space)))) { this.startPan(e); return; }
     if (e.button !== 0) return;
     this._down = { x: e.clientX, y: e.clientY };
+    if (e.target.closest('.ntag')) return;
     const pageEl = e.target.closest('.page');
     if (S.mode === 'area' && pageEl) { e.preventDefault(); this.dragArea(e, pageEl); return; }
     e.target.closest('.textLayer')?.classList.add('selecting');
@@ -743,6 +767,9 @@ class Pane {
     else if (m === 'undo') this.undo();
     else if (m === 'redo') this.redo();
     else if (m === 'ocr') ocrDialog(this);
+    else if (m === 'spec') { t.specP = null; t.specInfo = null; specSplit(this, t); }
+    else if (m === 'ntag') specAct(this, 'sp-tag');
+    else if (m === 'nlist') specList(t);
     else if (m === 'extract') extractDialog(this);
     else if (m === 'table') tableDialog(this.i);
     else if (m === 'copy') { if (!t.hls.length) return toast('표시가 없습니다'); await this.fillTexts(); copyText(this.markdown()); }
@@ -795,7 +822,7 @@ class Pane {
       const oldKey = draftKey(t);
       t.bytes = b.out;
       const map = new Map(b.made); for (const x of t.hls) { if (map.has(x.id)) x.ref = map.get(x.id); x.mod = false; }
-      t.removed.clear(); t.undoS = []; t.redoS = [];
+      t.removed.clear(); t.undoS = []; t.redoS = []; updUndoUI();
       if (target.handle || target.native) { t.entry = { name: target.name, handle: target.handle, native: target.native, path: '' }; addRecent(t.entry); }
       t.dirty = false; this.afterSwitch(); IDB.del(oldKey);
       toast(target.download ? '표시가 들어간 PDF를 내려받았습니다' : `${t.name}에 저장했습니다`, 3500);
@@ -915,6 +942,7 @@ class Pane {
   showNotice() {
     const t = this.t;
     if (t?.doc && !t.noticeOff && t.entry?.mailId && mailNotice(this, t)) return;
+    if (t?.doc && !t.noticeOff && specNotice(this, t)) return;
     if (!t?.doc || t.noticeOff || !t.scanned) { this.notice.hidden = true; return; }
     const done = t.ocr.size;
     this.notice.hidden = false;

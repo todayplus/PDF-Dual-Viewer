@@ -14,6 +14,7 @@ async function tabSnap(t, P) {
   if (e.isNew) d.isNew = true;
   if (e.mkey || e.isNew || e.norecent) d.norecent = true;
   if (e.kind && !e.conv) d.kind = e.kind;
+  if (e.spec) { d.spec = e.spec; d.view = !!e.view; }
   return d;
 }
 function snapEntry(d) {
@@ -21,6 +22,7 @@ function snapEntry(d) {
   if (d.native) e.native = d.native; if (d.handle) e.handle = d.handle; if (d.file) e.file = d.file;
   if (d.bytes) e.bytes = d.bytes instanceof Uint8Array ? d.bytes : new Uint8Array(d.bytes);
   if (d.isNew) e.isNew = true; if (d.norecent) e.norecent = true; if (d.kind) e.kind = d.kind;
+  if (d.spec) { e.spec = d.spec; if (d.view) e.view = true; }
   return e;
 }
 async function detachOut(src, sx, sy) {

@@ -43,6 +43,7 @@ function loadScript(src) { return new Promise((res, rej) => { const s = document
 function addHlsTo(P, t, list) {
   if (!list.length) return;
   if (P.t === t) { P.addHls(list); return; }
+  pushUndo(t, list.length > 1 ? `표시 ${list.length}개 추가` : '표시 추가');
   for (const h of list) t.hls.push({ id: uid(), ref: null, mod: false, note: '', label: '', k: 'hl', text: '', ...h });
   t.dirty = true; saveDraft(t); P.renderTabbar();
 }
@@ -96,6 +97,7 @@ async function pickFiles(P) { openList(P, await pickEntries()); }
 /* first file goes to P; the rest fill empty panes, then new panes (up to MAXP), then tabs in P */
 async function openList(P, es) {
   if (!es.length) return;
+  if (es.length === 1) es[0].userOpen = true;      // one file dropped or opened: a patent spec may be split into body + drawings (43-spec)
   const n0 = panes.length;
   const first = await P.open(es[0]);
   for (const e of es.slice(1)) {
@@ -608,11 +610,12 @@ async function ocrLangData(code) {
   if (!r?.ok) throw new Error(`${code} 언어 자료를 내려받지 못했습니다(인터넷 연결 필요)`);
   return new Uint8Array(await r.arrayBuffer());
 }
+const ocrEngineUrl = () => (OCR.engineP ||= asset('ocrEngine').then(b => URL.createObjectURL(new Blob([b], { type: 'text/javascript' }))));
 async function ocrWorker(langs) {
   if (OCR.worker && OCR.langs === langs) return OCR.worker;
   if (OCR.worker) { await OCR.worker.terminate().catch(() => { }); OCR.worker = null; }
   if (!window.Tesseract) await loadScript('lib/tesseract.min.js');
-  const engine = await (OCR.engineP ||= asset('ocrEngine').then(b => URL.createObjectURL(new Blob([b], { type: 'text/javascript' }))));
+  const engine = await ocrEngineUrl();
   const data = [];
   for (const code of langs.split('+')) data.push({ code, data: await ocrLangData(code) });
   const w = await window.Tesseract.createWorker(data, 1, { workerPath: engine, workerBlobURL: false, corePath: 'embedded.wasm.js', cacheMethod: 'none', gzip: true, logger: m => OCR.logger?.(m), errorHandler: e => console.warn(e) });
@@ -691,6 +694,7 @@ async function runOcr(P, t, pages, langs, quality) {
       IDB.set('ocr:' + t.fp, { langs, pages: [...t.ocr.entries()] });
       toast(stop ? `${k - 1}쪽까지 인식하고 멈췄습니다` : `${k}쪽의 글자를 인식했습니다. 이제 선택·검색·표시할 수 있습니다`, 4000);
       if (S.terms.length) scanTerms(t);
+      t.specP = null; t.specInfo = null; if (!t.entry?.spec) specAfterLoad(t);   // a scanned gazette can be split once it has been read
     }
   } catch (e) { console.warn(e); toast('글자 인식에 실패했습니다: ' + (e.message || e), 5000); }
   finally { P.hideLoad(); OCR.logger = null; P.showNotice(); }
@@ -701,6 +705,7 @@ async function afterDocLoad(t) {
   t.scanned = t.ocr.size > 0 || chars < 15 * n;
   if (t.pane.t === t) t.pane.showNotice();
   if (S.terms.length) scanTerms(t);
+  if (t.pages.length <= 400 || t.entry?.spec) specAfterLoad(t);
 }
 
 /* ---------- 예시 문서 ---------- */
