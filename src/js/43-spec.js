@@ -1,7 +1,7 @@
 /* ---------- 명세서 도면 나눠 보기: a patent specification or gazette is split into its body (the original, left) and a drawings-only copy
    (the window beside it), and the reference numerals in the drawings get name tags from 【부호의 설명】 (or, failing that, the body text).
    Numerals come from the text layer when the drawings are vector art, otherwise from a digits-only OCR of the drawing pages.
-   Nothing leaves the PC; found numerals are cached per document (IDB 'ntag3:' + fingerprint; the number goes up when the reader changes). ---------- */
+   Nothing leaves the PC; found numerals are cached per document (IDB 'ntag4:' + fingerprint; the number goes up when the reader changes). ---------- */
 const SPEC = { auto: LS.get('specAuto', true), mode: LS.get('ntagMode', LS.get('ntagOn', true) === false ? 'off' : 'box'), w: null, wP: null };   // SPEC.dbg / dbgImg = []: collect what the numeral reader saw (tests, diagnosis)
 const FIG_STRONG = /【\s*(?:도|도면|図|圖)\s*[0-9０-９]+[A-Za-z]?\s*】/;
 const FIG_LABEL = String.raw`(?:(?:FIG(?:URE)?S?|Figs?|Figures?)\s*\.?\s*[0-9]+[A-Za-z]?(?:\s*(?:,|and|-)\s*[0-9]+[A-Za-z]?)*|도\s?면\s*[0-9]+[A-Za-z]?|図\s*[0-9]+[A-Za-z]?|图\s*[0-9]+[A-Za-z]?)`;
@@ -189,6 +189,7 @@ function codeFix(c, map) {            // OCR reads S as 5 now and then: 5110 →
   if (map.has(c)) return c;
   if (/^5\d{2,4}$/.test(c) && map.has('S' + c.slice(1))) return 'S' + c.slice(1);
   if (/^[1lI]\d{1,3}$/.test(c) && map.has('i' + c.slice(1))) return 'i' + c.slice(1);     // i1 read as 11
+  const one = c.replace(/[iIl|]/g, '1'); if (one !== c && map.has(one)) return one;      // a 1 with a leader line ending on it reads as i: i11c, 1i1e → 111c, 111e
   const h = c.replace(/^(.*[A-Za-z])(\d{1,2})$/, '$1-$2'); if (h !== c && map.has(h)) return h;      // 115b-1 read without its hyphen
   return c;
 }
@@ -386,7 +387,9 @@ async function ocrNums(t, i, w) {
       const good = re.filter(r => map.has(codeFix(r.c, map)) && r.conf >= 30);
       const whole = codeFix(x.c, map);
       // two readings agree on a known numeral, however unsure each was (a small 115c is often read with confidence near 0)
-      const agree = whole.length > 1 && map.has(whole) && re.some(r => codeFix(r.c, map) === whole);
+      let agree = whole.length > 1 && map.has(whole) && re.some(r => codeFix(r.c, map) === whole);
+      // or the numeral cut out as drawn says the same (the third reading)
+      if (!agree && whole.length > 1 && map.has(whole) && !good.length) { const v = await cropRead(w, orig, x.bb, dh); agree = !!v && codeFix(v.c, map) === whole; SPEC.dbg?.push(['3rd', i, x.c, v && v.c]); }
       // the box of what the re-read found: the numeral without the bit of leader line the word took in
       const rb = re.length ? { x0: Math.min(...re.map(r => r.bb.x0)), y0: Math.min(...re.map(r => r.bb.y0)), x1: Math.max(...re.map(r => r.bb.x1)), y1: Math.max(...re.map(r => r.bb.y1)) } : x.bb;
       if (agree) await add(whole, Math.max(50, x.conf, ...re.map(r => r.conf)), rb);
@@ -428,9 +431,9 @@ async function specTags(t) {
   const map = specMap(t);
   t.ntag = { pages: new Map(), done: 0, total: t.pages.length, run: !!map.size, stop: false, err: '' };
   if (!map.size) { if (P().t === t) P().showNotice(); return; }
-  const key = 'ntag3:' + sp.fp,   // 3: v1.20.1 reader (results of earlier readers are not reused)
+  const key = 'ntag4:' + sp.fp,   // 4: v1.20.2 reader (results of earlier readers are not reused)
     cache = (await IDB.get(key).catch(() => null)) || {};
-  IDB.del('ntag:' + sp.fp); IDB.del('ntag2:' + sp.fp);
+  for (const k of ['ntag:', 'ntag2:', 'ntag3:']) IDB.del(k + sp.fp);
   const todo = [];
   for (let k = 0; k < t.pages.length; k++) {
     if (!t.doc) return;
