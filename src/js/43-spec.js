@@ -1,7 +1,7 @@
 /* ---------- 명세서 도면 나눠 보기: a patent specification or gazette is split into its body (the original, left) and a drawings-only copy
    (the window beside it), and the reference numerals in the drawings get name tags from 【부호의 설명】 (or, failing that, the body text).
    Numerals come from the text layer when the drawings are vector art, otherwise from a digits-only OCR of the drawing pages.
-   Nothing leaves the PC; found numerals are cached per document (IDB 'ntag2:' + fingerprint; the number goes up when the reader changes). ---------- */
+   Nothing leaves the PC; found numerals are cached per document (IDB 'ntag3:' + fingerprint; the number goes up when the reader changes). ---------- */
 const SPEC = { auto: LS.get('specAuto', true), mode: LS.get('ntagMode', LS.get('ntagOn', true) === false ? 'off' : 'box'), w: null, wP: null };   // SPEC.dbg / dbgImg = []: collect what the numeral reader saw (tests, diagnosis)
 const FIG_STRONG = /【\s*(?:도|도면|図|圖)\s*[0-9０-９]+[A-Za-z]?\s*】/;
 const FIG_LABEL = String.raw`(?:(?:FIG(?:URE)?S?|Figs?|Figures?)\s*\.?\s*[0-9]+[A-Za-z]?(?:\s*(?:,|and|-)\s*[0-9]+[A-Za-z]?)*|도\s?면\s*[0-9]+[A-Za-z]?|図\s*[0-9]+[A-Za-z]?|图\s*[0-9]+[A-Za-z]?)`;
@@ -10,9 +10,11 @@ const SPEC_MARK = /부\s*호\s*의\s*설\s*명|청\s*구\s*범\s*위|【\s*청\s
 const SIGN_HEAD = [/【\s*부\s*호\s*의\s*설\s*명\s*】|부\s*호\s*의\s*설\s*명|【\s*符\s*号\s*の\s*説\s*明\s*】|附\s*图\s*标\s*记\s*说\s*明|REFERENCE\s+NUMERALS/g,
   /Reference\s+Signs\s+List|List\s+of\s+Reference\s+(?:Signs|Numerals|Characters|Symbols)|(?:Description|Explanation)\s+of\s+(?:the\s+)?(?:Reference\s+)?(?:Numerals|Signs|Symbols|Characters)/gi];
 const SIGN_END = /【[^】\n]{1,24}】|청\s*구\s*범\s*위|특\s*허\s*청\s*구|What\s+is\s+claimed|We\s+claim|\bCLAIMS\b|【請求|权利要求/;
-const CODE_SRC = String.raw`(?:[A-Za-z]{1,2}\s?)?\d{1,4}[A-Za-z]?'*`;    // 110, 110a, S110, i1 (정보 부호)
-const CODE_ONE = /^[A-Za-z]{0,2}\d{1,4}[A-Za-z]?'*$/;
-const HEADER_JUNK = /(?:공개|등록|공고)\s*특허(?:공보)?\s*\d{2}-\d{4}-\d{7}|-\s*\d{1,3}\s*-|\(\s*\d{1,3}\s*\)\s*$/gm;
+const CODE_SRC = String.raw`(?:[A-Za-z]{1,2}\s?)?\d{1,4}[A-Za-z]?(?:-\d{1,2}(?!\d))?'*`;    // 110, 110a, S110, i1 (정보 부호), 115b-1 (하위 부호)
+const CODE_ONE = /^[A-Za-z]{0,2}\d{1,4}[A-Za-z]?(?:-\d{1,2})?'*$/;
+/* the characters of a word as read, keeping the hyphen of 115b-1 (but not one at either end: a bit of a leader line) */
+const codeChars = s => String(s || '').replace(/[‐‑‒–—―−]/g, '-').replace(/[^0-9A-Za-z'\-]/g, '').replace(/^-+|-+$/g, '').replace(/--+/g, '-');
+const HEADER_JUNK = /(?:공개|등록|공고)\s*(?:특허|실용신안)(?:공보)?\s*\d{2}-(?:\d{4}-)?\d{7}|^\s*-\s*\d{1,3}\s*-\s*$|^\s*\(\s*\d{1,3}\s*\)\s*$/gm;   // page numbers only on a line of their own: '지지대(170)' may end a line
 const LETTER = /[A-Za-z가-힣ぁ-んァ-ヶ一-龥]/;
 
 /* ---- find the drawing pages ---- */
@@ -34,13 +36,16 @@ async function specScan(t) {
     draw.forEach((d, i) => (d ? drawings : body).push(i));
     if (!textPages) return { scan: true, body, draw: [], map: new Map(), from: '' };
     const bodyText = body.map(i => pageText(info[i].str)).join('\n');
-    let map = signList(bodyText), from = map.size ? 'list' : '';
-    if (map.size < 3) { const m2 = signsFromBody(bodyText); if (m2.size > map.size) { map = m2; from = 'body'; } }
+    let map = signList(bodyText), from = map.size ? 'list' : '', extra = [];
+    // names from the text: not from a gazette's front page, whose (54) 발명의 명칭 … (57) 요약 would read as '시스템(57)'
+    const m2 = signsFromBody(body.filter(i => (info[i].str.match(/\(\s*(?:11|12|19|21|22|43|45|51|54|57|72|73|74)\s*\)/g) || []).length < 3).map(i => pageText(info[i].str)).join('\n'));
+    if (map.size < 3) { if (m2.size > map.size) { map = m2; from = 'body'; } }
+    else for (const [c, n] of m2) if (!map.has(c) && /\d{2}/.test(c) && m2.n.get(c) >= 2) { map.set(c, n); extra.push(c); }   // used in the text, left out of 【부호의 설명】 (232 레이저빔)
     const isSpec = map.size >= 3 || info.some(x => SPEC_MARK.test(x.str));
-    if (!isSpec || !body.length) return { body, draw: [], map, from };
+    if (!isSpec || !body.length) return { body, draw: [], map, from, extra };
     // a mostly-scanned gazette (pictures with no text) can't be split until it is read: no drawing pages then
-    if (!drawings.length && info.filter(x => x.n < 40).length > n / 2) return { scan: true, body, draw: [], map, from };
-    return { body, draw: drawings, map, from };
+    if (!drawings.length && info.filter(x => x.n < 40).length > n / 2) return { scan: true, body, draw: [], map, from, extra };
+    return { body, draw: drawings, map, from, extra };
   })();
 }
 
@@ -51,6 +56,9 @@ const pageText = s => s.normalize('NFKC').replace(/[\uE000-\uF8FF\u0000-\u0008]/
 function expandCodes(s) {
   const out = [];
   for (const part of s.split(/\s*(?:,|、|및|and)\s*/)) {
+    // 115b-1, 100-2: a sub-numbered part (the number after the hyphen is the smaller); 10-12 is a range
+    const sub = part.replace(/\s+/g, '').match(/^([A-Za-z]{0,2}\d{1,4}[A-Za-z]?)-(\d{1,2})'*$/);
+    if (sub && (/[A-Za-z]$/.test(sub[1]) || +sub[2] < +sub[1].replace(/\D/g, ''))) { out.push(sub[1] + '-' + sub[2]); continue; }
     const r = part.match(/^([A-Za-z]{0,2})\s?(\d{1,4})([A-Za-z]?)'*\s*(?:~|∼|-|내지|to)\s*(?:[A-Za-z]{0,2})\s?(\d{1,4})([A-Za-z]?)'*$/);
     if (r) {
       const pre = r[1], a = +r[2], b = +r[4];
@@ -63,14 +71,15 @@ function expandCodes(s) {
   return out;
 }
 function cleanName(s) {
-  s = String(s).split('【')[0].replace(/[\uE000-\uF8FF]/g, ' ').replace(/\s+/g, ' ').replace(/^[\s,;:：.、·\-–]+|[\s,;:：.、·\-–]+$/g, '').trim();
+  s = String(s).split('【')[0].replace(/[\uE000-\uF8FF]/g, ' ').replace(/\[\s*\d{4,5}\s*\]/g, ' ').replace(/\s+/g, ' ').replace(/^[\s,;:：.、·\-–]+|[\s,;:：.、·\-–]+$/g, '').trim();
   if (!s || !LETTER.test(s) || /^(?:도|FIG|Fig)\b/.test(s)) return '';
   return s.length > 40 ? s.slice(0, 40).trim() : s;
 }
 function parseSigns(sec) {
   const out = new Map();
+  sec = sec.replace(/[\[【]\s*\d{4,5}\s*[\]】]/g, ' ');       // paragraph numbers ([0073], 【0097】) wherever the text layer put them
   const put = (codes, name) => { name = cleanName(name); if (!name) return; for (const c of expandCodes(codes)) if (!out.has(c)) out.set(c, name); };
-  const colon = [...sec.matchAll(new RegExp(String.raw`(?:^|[\s,;、·】)])(${CODE_SRC}(?:\s*(?:,|、|~|∼|-|내지|및)\s*${CODE_SRC})*|[A-Z](?=\s*[:：]))\s*(?:[:：]|\.(?=\s*[^\d\s]))\s*`, 'g'))];
+  const colon = [...sec.matchAll(new RegExp(String.raw`(?:^|[\s,;、·】)])(${CODE_SRC}(?:\s*(?:,|、|~|∼|-|내지|및)\s*${CODE_SRC})*|[A-Z](?=\s*[:：]))\s*(?:[:：]|;(?=\s*[^\d\s])|\.(?=\s*[^\d\s]))\s*`, 'g'))];    // 150;제어부 (a ; for a :) too
   if (colon.length >= 2) {
     colon.forEach((m, k) => put(m[1], sec.slice(m.index + m[0].length, k + 1 < colon.length ? colon[k + 1].index : sec.length)));
     return out;
@@ -80,7 +89,7 @@ function parseSigns(sec) {
   return out;
 }
 function signList(text) {
-  let best = new Map(); text = String(text).normalize('NFKC');
+  let best = new Map(); text = String(text).normalize('NFKC').replace(HEADER_JUNK, ' ');
   for (const m of SIGN_HEAD.flatMap(re => [...text.matchAll(re)])) {
     const from = m.index + m[0].length, rest = text.slice(from, from + 6000), e = rest.slice(4).search(SIGN_END);
     const got = parseSigns(e < 0 ? rest : rest.slice(0, e + 4));
@@ -94,7 +103,7 @@ const EN_STOP = new Set(['the', 'a', 'an', 'said', 'each', 'of', 'and', 'or', 't
 function signsFromBody(text) {
   const occ = new Map();      // code → [token lists ending at the code]
   const add = (code, toks) => { if (!toks.length) return; if (!occ.has(code)) occ.set(code, []); occ.get(code).push(toks); };
-  for (const m of text.matchAll(/\(([A-Za-z]{0,2}\d{1,4}[a-z]?'*)\)/g)) {          // 한국어: 명칭(부호)
+  for (const m of text.matchAll(/\(([A-Za-z]{0,2}\d{1,4}[a-z]?(?:-\d{1,2})?'*)\)/g)) {          // 한국어: 명칭(부호)
     const before = text.slice(Math.max(0, m.index - 60), m.index).replace(/ $/, ''); if (!/[가-힣A-Za-z]$/.test(before)) continue;
     const words = before.split(/\s+/), toks = [];
     for (let k = words.length - 1; k >= 0 && toks.length < 4; k--) {
@@ -111,9 +120,9 @@ function signsFromBody(text) {
     for (let k = words.length - 1; k >= 0 && toks.length < 3; k--) { const w = words[k]; if (EN_STOP.has(w.toLowerCase()) || w.length < 2) break; toks.unshift(w); }
     add(m[2], toks);
   }
-  const out = new Map();
+  const out = new Map(); out.n = new Map();      // out.n: how many times each numeral is named in the text
   for (const [code, list] of occ) {
-    const n = list.length, cnt = new Map();
+    const n = list.length, cnt = new Map(); out.n.set(code, n);
     if (ko < 3 && n < 2) continue;        // English needs two consistent mentions
     for (const toks of list) for (let L = 1; L <= toks.length; L++) { const s = toks.slice(-L).join(' '); cnt.set(s, (cnt.get(s) || 0) + 1); }
     let best = '';
@@ -165,7 +174,7 @@ async function specSplit(P, t, auto = false) {
   finally { if (P.t === t) P.hideLoad(); P.showNotice(); }
   const Q = specTarget(P) || P;
   const entry = { name: `${stem(t.name)} (도면).pdf`, bytes, isNew: true, view: true, norecent: true,
-    spec: { fp: t.fp, src: t.name, srcId: t.id, pages: info.draw, map: [...info.map], from: info.from, nbody: info.body.length } };
+    spec: { fp: t.fp, src: t.name, srcId: t.id, pages: info.draw, map: [...info.map], from: info.from, extra: info.extra || [], nbody: info.body.length } };
   const t2 = await Q.open(entry);
   if (!t2) return;
   if (effLayout() === 'f' && Q !== panes[0]) showRight(Q);
@@ -175,16 +184,18 @@ async function specSplit(P, t, auto = false) {
 
 /* ---- numerals on the drawing pages ---- */
 const specMap = t => t.specMap ||= new Map(t.entry.spec.map);   // numeral → name
+const specExtra = (t, c) => !!t.entry.spec.extra?.includes(c);   // a name taken from the text: the numeral is missing from 【부호의 설명】
 function codeFix(c, map) {            // OCR reads S as 5 now and then: 5110 → S110 when only that is a known numeral
   if (map.has(c)) return c;
   if (/^5\d{2,4}$/.test(c) && map.has('S' + c.slice(1))) return 'S' + c.slice(1);
   if (/^[1lI]\d{1,3}$/.test(c) && map.has('i' + c.slice(1))) return 'i' + c.slice(1);     // i1 read as 11
+  const h = c.replace(/^(.*[A-Za-z])(\d{1,2})$/, '$1-$2'); if (h !== c && map.has(h)) return h;      // 115b-1 read without its hyphen
   return c;
 }
 function textNums(tc) {               // numerals that are real text (vector drawings): items made of numerals only
   const out = [];
   for (const it of tc.raw.items) {
-    const s = (it.str || '').trim(); if (!s || /[^0-9A-Za-z',\s]/.test(s)) continue;
+    const s = (it.str || '').trim().replace(/[‐‑‒–—―−]/g, '-'); if (!s || /[^0-9A-Za-z',\s\-]/.test(s)) continue;
     const toks = s.split(/[\s,]+/).filter(Boolean); if (!toks.length || !toks.every(x => CODE_ONE.test(x))) continue;
     const tr = it.transform, h = it.height || Math.hypot(tr[2], tr[3]) || 8, w = it.width || h * s.length * 0.55, x = tr[4], y = tr[5];
     let pos = 0;
@@ -212,7 +223,7 @@ function numIdle() {   // the digits reader holds ~100 MB: let it go a minute af
    of a Hangul syllable's strokes); the dot over an i stays. hk = digit height in pixels. Returns the digit-sized marks */
 function keepDigits(im, hk, dropEdge) {
   const cw = im.width, ch = im.height, d = im.data, n = cw * ch, lab = new Int32Array(n), box = [null];
-  for (let p = 0; p < n; p++) lab[p] = d[p * 4] + d[p * 4 + 1] + d[p * 4 + 2] < 480 ? 0 : -1;
+  for (let p = 0; p < n; p++) lab[p] = d[p * 4] + d[p * 4 + 1] + d[p * 4 + 2] < 540 ? 0 : -1;
   const st = [];
   for (let p = 0; p < n; p++) {
     if (lab[p] !== 0) continue;
@@ -228,8 +239,23 @@ function keepDigits(im, hk, dropEdge) {
   }
   const digits = box.filter(b => b?.keep);
   for (const b of box) if (b?.small && digits.some(g => (b.l + b.r) / 2 >= g.l - hk * 0.2 && (b.l + b.r) / 2 <= g.r + hk * 0.2 && b.bt <= g.tp + hk * 0.1 && g.tp - b.bt < hk * 0.6)) b.keep = true;
+  // a thin stroke of a digit that came apart from it (the foot of a serif 2 — without it the 2 reads as 7): a piece that lies
+  // mostly inside a digit's box is part of that digit
+  for (const b of box) {
+    if (!b || b.keep || b.r - b.l > hk * 1.1 || b.bt - b.tp > hk * 1.1) continue;
+    const area = (b.r - b.l + 1) * (b.bt - b.tp + 1), e = hk * 0.12;
+    if (digits.some(g => { const w = Math.min(b.r, g.r + e) - Math.max(b.l, g.l - e) + 1, h = Math.min(b.bt, g.bt + e) - Math.max(b.tp, g.tp - e) + 1; return w > 0 && h > 0 && w * h >= area * 0.6; })) b.keep = true;
+  }
+  // the hyphen of 115b-1: a short flat stroke half-way up, between two digits close by
+  for (const b of box) {
+    if (!b || b.keep) continue;
+    const bh = b.bt - b.tp + 1, bw = b.r - b.l + 1, cy = (b.tp + b.bt) / 2;
+    if (bh > hk * 0.3 || bw < hk * 0.15 || bw > hk * 0.9) continue;
+    const mid = g => cy > g.tp + (g.bt - g.tp) * 0.25 && cy < g.bt - (g.bt - g.tp) * 0.2;
+    if (digits.some(g => g.r <= b.l + 2 && b.l - g.r < hk * 0.5 && mid(g)) && digits.some(g => g.l >= b.r - 2 && g.l - b.r < hk * 0.5 && mid(g))) { b.keep = true; b.hyphen = true; }
+  }
   for (let p = 0; p < n; p++) { const v = lab[p] > 0 && box[lab[p]].keep ? 0 : 255; d[p * 4] = d[p * 4 + 1] = d[p * 4 + 2] = v; }
-  return digits;
+  return [...digits, ...box.filter(b => b?.hyphen)];     // a hyphen joins the digits on either side into one numeral
 }
 /* a word that came out wrong (a leader line or a nearby picture or label ran into the numeral): cut it out with a margin, keep
    only digit-sized marks (and the dot over an i), wipe the rest, enlarge, and read again — returns every numeral found there */
@@ -244,7 +270,7 @@ async function rereadNum(w, src, bb, dh) {
   if (!digits.length) { c.width = c.height = 0; return []; }
   // marks in a row close together are one numeral: read each group on its own, so a stray Hangul stroke next to it can't spoil it
   const groups = [];
-  for (const g of digits.sort((a, b) => a.l - b.l)) {
+  for (const g of digits.sort((a, b) => a.l - b.l)) {     // (hyphens of 115b-1 are among them, so 115b-1 stays one group)
     const cy = (g.tp + g.bt) / 2, last = groups.find(q => g.l - q.r <= hk * 0.45 && Math.abs((q.tp + q.bt) / 2 - cy) < hk * 0.6);
     if (last) { last.r = Math.max(last.r, g.r); last.l = Math.min(last.l, g.l); last.tp = Math.min(last.tp, g.tp); last.bt = Math.max(last.bt, g.bt); }
     else groups.push({ l: g.l, r: g.r, tp: g.tp, bt: g.bt });
@@ -257,13 +283,49 @@ async function rereadNum(w, src, bb, dh) {
       SPEC.dbgImg?.push(gc.toDataURL());
       const { data } = await w.recognize(gc, {}, { blocks: true, text: false });
       for (const b of data.blocks || []) for (const para of b.paragraphs || []) for (const line of para.lines || []) for (const wd of line.words || []) {
-        const t = (wd.text || '').replace(/[^0-9A-Za-z']/g, ''); if (!CODE_ONE.test(t)) continue;
+        const t = codeChars(wd.text); if (!CODE_ONE.test(t)) continue;
         out.push({ c: t, conf: wd.confidence, bb: { x0: x0 + (gx + wd.bbox.x0) / k, y0: y0 + (gy + wd.bbox.y0) / k, x1: x0 + (gx + wd.bbox.x1) / k, y1: y0 + (gy + wd.bbox.y1) / k } });
       }
       gc.width = gc.height = 0;
     }
     return out;
   } finally { c.width = c.height = 0; }
+}
+/* one numeral cut from the sheet as drawn (a small margin, no enlarging, nothing wiped) and read alone; the word nearest the middle */
+async function cropRead(w, src, bb, dh) {
+  const m = Math.round(dh * 0.45), x0 = Math.max(0, Math.floor(bb.x0 - m)), y0 = Math.max(0, Math.floor(bb.y0 - m)), x1 = Math.min(src.width, Math.ceil(bb.x1 + m)), y1 = Math.min(src.height, Math.ceil(bb.y1 + m));
+  const W = x1 - x0, H = y1 - y0; if (W < 8 || H < 8 || W > dh * 8 || H > dh * 3) return null;
+  const c = document.createElement('canvas'); c.width = W; c.height = H; c.getContext('2d').drawImage(src, x0, y0, W, H, 0, 0, W, H);
+  try {
+    const { data } = await w.recognize(c, {}, { blocks: true, text: false }); let best = null;
+    for (const b of data.blocks || []) for (const para of b.paragraphs || []) for (const line of para.lines || []) {
+      // words of a line that nearly touch are one numeral: 115b and -1 read apart are 115b-1
+      const runs = [];
+      for (const wd of [...(line.words || [])].sort((p, q) => p.bbox.x0 - q.bbox.x0)) {
+        const r = runs[runs.length - 1];
+        if (r && wd.bbox.x0 - r.x1 < dh * 0.35) { r.t += wd.text || ''; r.x1 = wd.bbox.x1; r.conf = Math.min(r.conf, wd.confidence); r.y0 = Math.min(r.y0, wd.bbox.y0); r.y1 = Math.max(r.y1, wd.bbox.y1); }
+        else runs.push({ t: wd.text || '', x0: wd.bbox.x0, x1: wd.bbox.x1, y0: wd.bbox.y0, y1: wd.bbox.y1, conf: wd.confidence });
+      }
+      for (const r of runs) {
+        const t = codeChars(r.t); if (!CODE_ONE.test(t)) continue;
+        const d = Math.abs((r.x0 + r.x1) / 2 - W / 2) + Math.abs((r.y0 + r.y1) / 2 - H / 2);
+        if (!best || d < best.d) best = { c: t, conf: r.conf, d };
+      }
+    }
+    return best;
+  } finally { c.width = c.height = 0; }
+}
+/* of two readings of one spot, the fuller numeral wins (115b-1 over 115b, whose -1 came apart), else the surer */
+function keepsOver(a, b, map) {
+  if (a[0] !== b[0] && map.has(a[0]) && a[0].startsWith(b[0] + '-')) return true;
+  if (a[0] !== b[0] && map.has(b[0]) && b[0].startsWith(a[0] + '-')) return false;
+  return a[5] > b[5];
+}
+/* two readings [code, x1, y1, x2, y2, conf] of the same spot: the same numeral close by, or any numerals whose boxes mostly overlap */
+function sameSpot(a, b, tol) {
+  if (a[0] === b[0]) return Math.abs((a[1] + a[3]) / 2 - (b[1] + b[3]) / 2) < tol && Math.abs((a[2] + a[4]) / 2 - (b[2] + b[4]) / 2) < tol;
+  const w = Math.min(a[3], b[3]) - Math.max(a[1], b[1]), h = Math.min(a[4], b[4]) - Math.max(a[2], b[2]);
+  return w > 0 && h > 0 && w * h > 0.5 * Math.min((a[3] - a[1]) * (a[4] - a[2]), (b[3] - b[1]) * (b[4] - b[2]));
 }
 async function ocrNums(t, i, w) {
   const p = t.pages[i], base = p.proxy.getViewport({ scale: 1, rotation: p.proxy.rotate });
@@ -281,46 +343,71 @@ async function ocrNums(t, i, w) {
   }
   const map = specMap(t);
   // read only the characters the numerals use: digits, and the letters of codes like S110 or i1
-  const wl = '0123456789' + [...new Set([...map.keys()].filter(c => /\d/.test(c)).join('').replace(/[^A-Za-z]/g, ''))].join('');
+  const wl = '0123456789' + [...new Set([...map.keys()].filter(c => /\d/.test(c)).join('').replace(/[^A-Za-z\-]/g, ''))].join('');   // and - for 115b-1
   if (SPEC.wl !== wl) { await w.setParameters({ tessedit_char_whitelist: wl }); SPEC.wl = wl; }
-  const read = async (src, back, dh0 = 0) => {
+  const read = async (src, back, dh0 = 0, orig = src) => {
     const { data } = await w.recognize(src, {}, { blocks: true, text: false });
     const words = [];
-    for (const b of data.blocks || []) for (const para of b.paragraphs || []) for (const line of para.lines || []) for (const wd of line.words || []) {
-      const c = (wd.text || '').replace(/[^0-9A-Za-z']/g, '');
-      SPEC.dbg?.push(['w', i, wd.text, Math.round(wd.confidence), Math.round(wd.bbox.x0), Math.round(wd.bbox.y0), Math.round(wd.bbox.x1), Math.round(wd.bbox.y1)]);
-      if (/\d/.test(c) && c.length <= 10) words.push({ c, conf: wd.confidence, bb: wd.bbox });   // i1i3 (i1, i3 run together) too: the re-read splits it
+    for (const b of data.blocks || []) for (const para of b.paragraphs || []) for (const line of para.lines || []) {
+      const ws = [...(line.words || [])].sort((p, q) => p.bbox.x0 - q.bbox.x0);
+      for (let k = 0; k < ws.length; k++) {
+        const wd = ws[k], nx = ws[k + 1];
+        SPEC.dbg?.push(['w', i, wd.text, Math.round(wd.confidence), Math.round(wd.bbox.x0), Math.round(wd.bbox.y0), Math.round(wd.bbox.x1), Math.round(wd.bbox.y1)]);
+        // 115b and -1 read as two words that nearly touch: one numeral, 115b-1
+        if (nx && nx.bbox.x0 - wd.bbox.x1 < (wd.bbox.y1 - wd.bbox.y0) * 0.35 && /^[-‐‑‒–—―−]/.test((nx.text || '').trim())) {
+          const j = codeChars((wd.text || '') + (nx.text || ''));
+          if (CODE_ONE.test(j) && j.includes('-')) { words.push({ c: j, conf: Math.min(wd.confidence, nx.confidence), bb: { x0: wd.bbox.x0, y0: Math.min(wd.bbox.y0, nx.bbox.y0), x1: nx.bbox.x1, y1: Math.max(wd.bbox.y1, nx.bbox.y1) } }); k++; continue; }
+        }
+        const c = codeChars(wd.text);
+        if (/\d/.test(c) && c.length <= 10) words.push({ c, conf: wd.confidence, bb: wd.bbox });   // i1i3 (i1, i3 run together) too: the re-read splits it
+      }
     }
     // how tall a numeral is on this sheet: the well-read ones tell
     const hs = words.filter(x => x.conf >= 85 && CODE_ONE.test(x.c)).map(x => x.bb.y1 - x.bb.y0).sort((a, b) => a - b);
     const dh = dh0 || (hs.length ? hs[hs.length >> 1] : Math.max(12, Math.max(src.width, src.height) * 0.011));
-    const out = [], near = [];
-    const add = (c, conf, bb) => {
+    const out = [];
+    const add = async (c, conf, bb) => {
+      // check every numeral once more on its own, cut from the sheet as drawn: read alone it is read best (the whole-sheet and
+      // cleaned readings now and then take a serif 3 for a 5 or a 2 for a 7)
+      const v = await cropRead(w, orig, bb, dh);
+      SPEC.dbg?.push(['chk', i, c, v && v.c + '@' + Math.round(v.conf)]);
+      // …but a check that only lost the end of it (115b-1 read as 115b: the -1 came apart) does not overrule it
+      if (v && v.c !== c && v.conf >= 80 && (map.has(v.c) || !map.has(c)) && !(map.has(c) && c.startsWith(v.c))) { c = v.c; conf = v.conf; }
       const [x0, y0, x1, y1] = back(bb), hpt = (y1 - y0) / sc, wpt = (x1 - x0) / sc;
       if (hpt < 3 || hpt > 30 || wpt > hpt * 0.95 * c.length + 6) return;        // too small / large, or too wide to be the numeral
-      const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, k = near.findIndex(o => o.c === c && Math.abs(o.cx - cx) < dh && Math.abs(o.cy - cy) < dh);
       const [pa, pb] = vp.convertToPdfPoint(x0, y1), [pc, pd] = vp.convertToPdfPoint(x1, y0), row = [c, Math.min(pa, pc), Math.min(pb, pd), Math.max(pa, pc), Math.max(pb, pd), Math.round(conf)];
-      if (k < 0) { near.push({ c, cx, cy, conf }); out.push(row); } else if (conf > near[k].conf) { near[k].conf = conf; out[k] = row; }
+      const k = out.findIndex(o => sameSpot(o, row, dh / sc));
+      if (k < 0) out.push(row); else if (keepsOver(row, out[k], map)) out[k] = row;
     };
     for (const x of words) {
-      if (x.conf >= 80 && map.has(codeFix(x.c, map))) { add(codeFix(x.c, map), x.conf, x.bb); continue; }
+      if (x.conf >= 80 && map.has(codeFix(x.c, map))) { await add(codeFix(x.c, map), x.conf, x.bb); continue; }
       const re = await rereadNum(w, src, x.bb, dh);
       SPEC.dbg?.push(['re', i, x.c, re.map(r => r.c + '@' + Math.round(r.conf)).join(' ')]);
       const good = re.filter(r => map.has(codeFix(r.c, map)) && r.conf >= 30);
-      if (good.length) for (const r of good) add(codeFix(r.c, map), r.conf, r.bb);
-      else if (CODE_ONE.test(x.c) && x.conf >= 50) add(x.c, x.conf, x.bb);
+      const whole = codeFix(x.c, map);
+      // two readings agree on a known numeral, however unsure each was (a small 115c is often read with confidence near 0)
+      const agree = whole.length > 1 && map.has(whole) && re.some(r => codeFix(r.c, map) === whole);
+      // the box of what the re-read found: the numeral without the bit of leader line the word took in
+      const rb = re.length ? { x0: Math.min(...re.map(r => r.bb.x0)), y0: Math.min(...re.map(r => r.bb.y0)), x1: Math.max(...re.map(r => r.bb.x1)), y1: Math.max(...re.map(r => r.bb.y1)) } : x.bb;
+      if (agree) await add(whole, Math.max(50, x.conf, ...re.map(r => r.conf)), rb);
+      // the word itself is a known numeral and the re-read only found the front of it (115b of 115b-2): keep the word
+      else if (good.length && map.has(whole) && good.every(r => whole.startsWith(codeFix(r.c, map) + '-'))) await add(whole, Math.max(...good.map(r => r.conf)), rb);
+      else if (good.length) for (const r of good) await add(codeFix(r.c, map), r.conf, r.bb);
+      else if (CODE_ONE.test(x.c) && x.conf >= 50) await add(x.c, x.conf, x.bb);
     }
     return { out, dh };
   };
   // two readings of each sheet: as drawn, and with only digit-sized marks left (a numeral run into by a line or lost among the
   // drawing's strokes turns up in one or the other); the same numeral found twice in one place counts once
   const both = async (src, back) => {
+    SPEC.dbg?.push(['pass', i, 'as drawn']);
     const a = await read(src, back), x2 = src.getContext('2d', { willReadFrequently: true }), im = x2.getImageData(0, 0, src.width, src.height);
     keepDigits(im, a.dh, false);
     const cl = document.createElement('canvas'); cl.width = src.width; cl.height = src.height; cl.getContext('2d').putImageData(im, 0, 0);
-    const b = await read(cl, back, a.dh); cl.width = cl.height = 0;
-    const tol = a.dh / sc, out = [...a.out];
-    for (const r of b.out) { const cx = (r[1] + r[3]) / 2, cy = (r[2] + r[4]) / 2, k = out.findIndex(o => o[0] === r[0] && Math.abs((o[1] + o[3]) / 2 - cx) < tol && Math.abs((o[2] + o[4]) / 2 - cy) < tol); if (k < 0) out.push(r); else if (r[5] > out[k][5]) out[k] = r; }
+    SPEC.dbg?.push(['pass', i, 'digits only']);
+    const b = await read(cl, back, a.dh, src); cl.width = cl.height = 0;
+    const out = [...a.out];         // the drawing as drawn wins a tie: the cleaned copy is only there for what the first reading missed
+    for (const r of b.out) { const k = out.findIndex(o => sameSpot(o, r, a.dh / sc)); if (k < 0) out.push(r); else if (keepsOver(r, out[k], map)) out[k] = r; }
     return out;
   };
   let got = await both(cv, bb => [bb.x0, bb.y0, bb.x1, bb.y1]);
@@ -341,9 +428,9 @@ async function specTags(t) {
   const map = specMap(t);
   t.ntag = { pages: new Map(), done: 0, total: t.pages.length, run: !!map.size, stop: false, err: '' };
   if (!map.size) { if (P().t === t) P().showNotice(); return; }
-  const key = 'ntag2:' + sp.fp,   // 2: v1.19.1 reader (results of the v1.19.0 reader are not reused)
+  const key = 'ntag3:' + sp.fp,   // 3: v1.20.1 reader (results of earlier readers are not reused)
     cache = (await IDB.get(key).catch(() => null)) || {};
-  IDB.del('ntag:' + sp.fp);
+  IDB.del('ntag:' + sp.fp); IDB.del('ntag2:' + sp.fp);
   const todo = [];
   for (let k = 0; k < t.pages.length; k++) {
     if (!t.doc) return;
@@ -448,7 +535,7 @@ function specLegend(P) {
   if (el._key === key) return; el._key = key;
   const map = specMap(t), codes = pc ? [...new Set(pc.items.map(x => x.c))].sort(codeOrder) : [], hue = pageHues(t, codes);
   el.innerHTML = `<div class="nl-h"><b>${i + 1}쪽 부호</b><span>${codes.length ? codes.length + '개' : ''}</span></div>`
-    + (codes.length ? `<div class="nl-list">${codes.map(c => `<button class="nl-row" data-c="${esc(c)}" title="${esc(`${c} ${map.get(c)} — 누르면 명세서 본문에서 찾습니다`)}"><i style="--h:${hue.get(c)}"></i><b>${esc(c)}</b><span>${esc(map.get(c))}</span></button>`).join('')}</div>`
+    + (codes.length ? `<div class="nl-list">${codes.map(c => { const x = specExtra(t, c); return `<button class="nl-row${x ? ' x' : ''}" data-c="${esc(c)}" title="${esc(`${c} ${map.get(c)}${x ? ' — 【부호의 설명】에 없어 본문에서 가져온 명칭' : ''} — 누르면 명세서 본문에서 찾습니다`)}"><i style="--h:${hue.get(c)}"></i><b>${esc(c)}</b><span>${esc(map.get(c))}${x ? '<em>본문</em>' : ''}</span></button>`; }).join('')}</div>`
       : `<p class="nl-none">${t.ntag?.run ? '부호 찾는 중…' : '이 쪽에서 찾은 부호가 없습니다'}</p>`);
 }
 function specBind(P) {
@@ -508,12 +595,13 @@ function specList(t) {
   }
   const order = codeOrder;
   const pg = s => [...s].sort((a, b) => a - b).join(', ');
-  const rows = [...map.keys()].sort(order).map(c => `<tr${where.has(c) ? '' : ' class="miss"'}><td>${esc(c)}</td><td>${esc(map.get(c))}</td><td>${where.has(c) ? pg(where.get(c)) + '쪽' : '—'}</td></tr>`).join('');
+  const rows = [...map.keys()].sort(order).map(c => `<tr${where.has(c) ? '' : ' class="miss"'}><td>${esc(c)}</td><td>${esc(map.get(c))}${specExtra(t, c) ? ' <em class="nl-x">부호의 설명에 없음 · 본문에서</em>' : ''}</td><td>${where.has(c) ? pg(where.get(c)) + '쪽' : '—'}</td></tr>`).join('');
+  const nx = (t.entry.spec.extra || []).length;
   const miss = [...map.keys()].filter(c => !where.has(c)).length, done = !t.ntag?.run && !t.ntag?.stop;
   const ex = [...extra.keys()].sort(order).map(c => `<b>${esc(c)}</b>(${pg(extra.get(c))}쪽)`).join(' · ');
   dialog({
     title: '도면 부호 목록', wide: true,
-    html: `<p class="tip">부호 ${map.size}개 · 도면에서 찾은 부호 ${map.size - miss}개${miss ? ` · <b>도면에서 못 찾은 부호 ${miss}개</b>(회색)` : ''}${done ? '' : ' — 아직 찾는 중이거나 멈춘 상태입니다'}. 그림 속 숫자는 글자 인식으로 찾으므로 빠지거나 잘못 읽힌 것이 있을 수 있습니다.</p>`
+    html: `<p class="tip">부호 ${map.size}개 · 도면에서 찾은 부호 ${map.size - miss}개${miss ? ` · <b>도면에서 못 찾은 부호 ${miss}개</b>(회색)` : ''}${nx ? ` · <b>부호의 설명에 없이 본문에만 쓰인 부호 ${nx}개</b>` : ''}${done ? '' : ' — 아직 찾는 중이거나 멈춘 상태입니다'}. 그림 속 숫자는 글자 인식으로 찾으므로 빠지거나 잘못 읽힌 것이 있을 수 있습니다.</p>`
       + `<div class="ntlist"><table class="ctab"><thead><tr><th>부호</th><th>명칭</th><th>도면 쪽</th></tr></thead><tbody>${rows}</tbody></table></div>`
       + (ex ? `<p class="tip">도면에는 있는데 부호의 설명에 없는 숫자(확인 필요): ${ex}</p>` : ''),
     buttons: [{ label: '표로 복사', value: 'copy' }, { label: '닫기', value: true, primary: true }]

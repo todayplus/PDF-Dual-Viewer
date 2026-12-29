@@ -11,6 +11,16 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 FONT = '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'
 KFONT = '/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc'
 
+SERIF = '/usr/share/fonts/truetype/liberation/LiberationSerif-Regular.ttf'
+def thin_serif(path):
+    """a gazette-style drawing: small Times-like numerals with hairline strokes, drawn large and shrunk (grey, broken-up strokes)"""
+    big = Image.new('L', (2400, 1800), 255); d = ImageDraw.Draw(big); f = ImageFont.truetype(SERIF, 50)
+    d.rectangle([200, 200, 2000, 1600], outline=0, width=4)
+    for (num, x, y) in [('120', 420, 330), ('120', 1500, 330), ('120', 420, 1250), ('170', 1500, 1250), ('260', 900, 800), ('270', 1300, 800)]:
+        d.rectangle([x - 160, y - 10, x - 60, y + 60], outline=0, width=3); d.line([(x - 60, y + 25), (x - 8, y + 25)], fill=0, width=3)
+        d.rounded_rectangle([x - 4, y - 4, x + 96, y + 58], radius=10, outline=0, width=2); d.text((x + 6, y + 2), num, font=f, fill=0)
+    big.resize((1200, 900), Image.LANCZOS).save(path)
+
 def drawing(path, parts, size=(1500, 1300), rotate=False, touch=(), words=()):
     """boxes with leader lines and numerals, like a patent drawing (black on white)"""
     im = Image.new('L', size, 255); d = ImageDraw.Draw(im); f = ImageFont.truetype(FONT, 40)
@@ -36,7 +46,7 @@ def kr_body(n=10):
     for k in range(n):
         s.append('도 1을 참조하면, 본 발명의 일 실시예에 따른 도어 개폐 장치(100)는 하우징(110), 구동 모터(120), 감속기(130), 회전 암(140) 및 센서(150)를 포함할 수 있다. '
                  '하우징(110)은 구동 모터(120)를 수용할 수 있다. 구동 모터(120)의 회전력은 감속기(130)를 거쳐 회전 암(140)에 전달될 수 있다. 상기 회전 암(140)은 도어를 밀어 열 수 있고, '
-                 '센서(150)는 회전 암(140)의 각도를 감지할 수 있다. 일 실시예에 있어서, 감속기(130)는 유성 기어열일 수 있다. 다른 예로서, 감속기(130)는 웜 기어일 수도 있다.')
+                 '센서(150)는 회전 암(140)의 각도를 감지할 수 있다. 하우징(110)은 지지대(170)에 고정될 수 있다. 일 실시예에 있어서, 감속기(130)는 유성 기어열일 수 있다. 다른 예로서, 감속기(130)는 웜 기어일 수도 있다.')
     return ''.join(f'<p>{x}</p>' for x in s)
 
 def html_A():
@@ -49,7 +59,7 @@ def html_A():
 <h>【발명의 설명】</h><h>【발명의 명칭】</h><p>도어 개폐 장치 및 방법{{DOOR OPENING APPARATUS AND METHOD}}</p>
 <h>【기술분야】</h><p>본 발명은 도어 개폐 장치에 관한 것이다.</p>
 <h>【발명을 실시하기 위한 구체적인 내용】</h>{kr_body()}
-<h>【부호의 설명】</h><p>【0050】100 : 도어 개폐 장치</p><p>110 : 하우징</p><p>120: 구동 모터 130: 감속기</p><p>140: 회전 암 150: 센서 160: 지주부</p><p>S110: 감지 단계</p><p>i1 : 감지 정보</p><p>V : 회전 속도</p>
+<h>【부호의 설명】</h><p>【0050】100 : 도어 개폐 장치</p><p>110 : 하우징</p><p>120: 구동 모터 130: 감속기</p><p>140: 회전 암 150: 센서 150-1: 감지 소자 160: 지주부</p><p>S110: 감지 단계</p><p>i1 : 감지 정보</p><p>V : 회전 속도</p>
 <h>【청구범위】</h><h>【청구항 1】</h><p>하우징; 상기 하우징에 수용되는 구동 모터; 및 상기 구동 모터에 연결되는 회전 암을 포함하는 도어 개폐 장치.</p>
 <h>【요약서】</h><h>【요약】</h><p>도어 개폐 장치가 개시된다.</p><h>【대표도】</h><p>도 1</p>
 <h class="pb">【도면】</h><h>【도 1】</h><img src="d1.png">
@@ -62,8 +72,8 @@ def html_B():
     return f"""<!doctype html><meta charset="utf-8"><title>공보</title><style>{PAGE_CSS}</style>{hdr}
 <p>(19) 대한민국특허청(KR) (12) 공개특허공보(A)</p><p>(54) 발명의 명칭 접이식 보관함</p><p>(57) 요 약 접이식 보관함이 개시된다.</p>
 <p class="pb">명 세 서</p><p>청구범위</p><p>청구항 1 본체; 커버; 및 힌지를 포함하는 보관함.</p><p>발명의 설명</p>{body}
-<p>부호의 설명</p><p>10 : 본체 20 : 커버</p><p>30 : 힌지 40 : 손잡이</p><p>50 : 탄성 부재</p>
-<p class="pb">도면</p><p>도면1</p><img src="b1.png"><p class="pb">도면2</p><img src="b2.png">"""
+<p>부호의 설명</p><p>10 : 본체 20 : 커버</p><p>30 : 힌지 40 : 손잡이</p><p>50 : 탄성 부재</p><p>120 : 스캐너 170 : 관리서버</p><p>260 : 통신부 270 : 서버</p>
+<p class="pb">도면</p><p>도면1</p><img src="b1.png"><p class="pb">도면2</p><img src="b2.png"><p class="pb">도면3</p><img src="b3.png" style="width:165mm">"""
 
 def html_C():
     body = ''.join('<p>As shown in FIG. 1, the device comprises a housing 10, a hinge plate 12 attached to the housing 10, and a shaft 14 passing through the hinge plate 12. A spring 16 biases the shaft 14.</p>' for _ in range(14))
@@ -88,10 +98,11 @@ def html_E():
 
 async def main():
     drawing(os.path.join(HERE, 'd1.png'), [('110', (220, 260, 700, 600)), ('140', (760, 330, 1000, 520)), ('150', (300, 760, 620, 950))], touch=('150',),
-            words=[(330, 972, '후행 차량'), (520, 972, '160'), (760, 640, 'i1, i3')])   # 160 right after Hangul words (read as one word), i1 next to i3
+            words=[(330, 972, '후행 차량'), (520, 972, '160'), (760, 640, 'i1, i3'), (820, 860, '150-1')])   # 160 right after Hangul words (read as one word), i1 next to i3
     drawing(os.path.join(HERE, 'd3.png'), [('120', (220, 260, 650, 560)), ('130', (720, 640, 1080, 900))], size=(1600, 1150), rotate=True)
     drawing(os.path.join(HERE, 'b1.png'), [('10', (220, 260, 820, 900)), ('20', (300, 330, 600, 520))])
     drawing(os.path.join(HERE, 'b2.png'), [('30', (240, 300, 600, 560)), ('40', (700, 700, 1050, 950)), ('50', (260, 760, 560, 1000))])
+    thin_serif(os.path.join(HERE, 'b3.png'))
     drawing(os.path.join(HERE, 'u1.png'), [('12', (220, 260, 700, 600)), ('20', (760, 330, 1050, 520))])
     files = {'명세서_자체.pdf': html_A(), '공개특허_KIPRIS.pdf': html_B(), 'EP_reference.pdf': html_C(), 'US_nolist.pdf': html_D(), '일반문서.pdf': html_E()}
     async with async_playwright() as p:
