@@ -9,7 +9,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 URL = 'file://' + os.path.join(ROOT, 'dist/local/PDF 듀얼뷰어.html').replace(' ', '%20')
 T = os.path.join(ROOT, 't/folder/')
 OUT = os.path.join(ROOT, 'manual/img'); os.makedirs(OUT, exist_ok=True)
-W, H, DSF = 1800, 1000, 2
+W, H, DSF = 1920, 1000, 2
 SHOTS = {}
 
 def J(x): print(json.dumps(x, ensure_ascii=False), flush=True)
@@ -76,7 +76,7 @@ async def main():
 
         # --- top bar (two halves) with numbered items
         tb = await R('header.top') or await R('.top')
-        items = ['#b-folder', '.seg[aria-label="화면 배치"]', '#pcount', '#b-sides', '#b-sync', '#swatches', '#kinds', '#b-mtext', '#b-marea', '#b-compare', '#b-terms', '#b-table', '#b-tabs', '#b-sharp', '#b-night', '#b-help']
+        items = ['#b-folder', '.seg[aria-label="화면 배치"]', '#pcount', '#b-sides', '#b-sync', '#swatches', '#kinds', '#b-mtext', '#b-marea', '#b-undo', '#b-compare', '#b-terms', '#b-table', '#b-tabs', '#b-sharp', '#b-night', '#b-help']
         rects = [await R(s) for s in items]
         split = (rects[7]['x'] - 6)
         await shot('topbar1', {'x': 0, 'y': tb['y'], 'w': split, 'h': tb['h']}, [(k + 1, r, 'below') for k, r in enumerate(rects[:7])])
@@ -275,6 +275,27 @@ async def main():
         d = await R3('#dlg')
         await shot('mailatt', {'x': d['x'] - 10, 'y': d['y'] - 10, 'w': d['w'] + 20, 'h': d['h'] + 20})
         await p3.keyboard.press('Escape'); pg = pg_keep; await c3.close()
+
+        # --- 명세서 도면 나눠 보기: spec on the left, drawings-only copy with numeral name tags on the right (특허 업무 모드 → automatic)
+        spec = os.path.join(ROOT, 't/spec/명세서_자체.pdf')
+        if not os.path.exists(spec): import subprocess; subprocess.run(['python3', os.path.join(ROOT, 't/spec/mk.py')], check=True)
+        c4 = await b.new_context(viewport={'width': W, 'height': H}, device_scale_factor=DSF, locale='ko-KR')
+        await c4.add_init_script("window.showOpenFilePicker=undefined; window.showDirectoryPicker=undefined; localStorage.setItem('pdv.seen','true'); localStorage.setItem('pdv.pmode','true')")
+        p4 = await c4.new_page(); p4.on('pageerror', lambda e: errs.append('PE spec ' + str(e)))
+        await p4.goto(URL); await p4.wait_for_timeout(2500)
+        await p4.add_style_tag(content='#toast{display:none!important}')
+        async with p4.expect_file_chooser() as fc:
+            await p4.click('section.pane:nth-of-type(1) .b-pick2')
+        await (await fc.value).set_files(spec)
+        for _ in range(300):
+            await p4.wait_for_timeout(400)
+            if await p4.evaluate("PDV.panes.some(P => P.t?.entry?.spec && P.t.ntag && !P.t.ntag.run)"): break
+        await p4.wait_for_timeout(1200)
+        async def R4(sel): return await p4.evaluate("s=>{const e=document.querySelector(s); if(!e) return null; const r=e.getBoundingClientRect(); return {x:r.left,y:r.top,w:r.width,h:r.height}}", sel)
+        pg_keep = pg; pg = p4
+        top = (await R4('section.pane'))['y']
+        await shot('specsplit', {'x': 0, 'y': top, 'w': W, 'h': H - top}, [(1, await R4('section.pane:nth-of-type(2) .notice [data-n=sp-list]'), 'l'), (2, await R4('section.pane:nth-of-type(2) .ntag[data-c="140"]'), 'r')])
+        pg = pg_keep; await c4.close()
 
         # shortcuts shown in the app's help
         await pg.click('#b-help'); await pg.wait_for_timeout(300)

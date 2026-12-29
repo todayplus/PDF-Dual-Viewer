@@ -1,0 +1,164 @@
+# 되돌리기 단추 + 명세서 도면 나눠 보기 시험 — node build.mjs; python3 t/spec/mk.py; python3 t/spec/run.py → t/out/spec_*.png, 결과 줄
+import asyncio, json, os, urllib.parse
+from playwright.async_api import async_playwright
+HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(os.path.dirname(HERE))
+URL = 'file://' + urllib.parse.quote(os.path.join(ROOT, 'dist', 'local', 'PDF 듀얼뷰어.html'))
+OUT = os.path.join(ROOT, 't', 'out'); os.makedirs(OUT, exist_ok=True)
+F = lambda n: os.path.join(HERE, n)
+def J(*a): print(json.dumps(a, ensure_ascii=False), flush=True)
+
+STATE = """() => PDV.panes.map(P => ({ i: P.i + 1, tabs: P.tabs.map(t => t.name + (t === P.t ? '*' : '') + (t.dirty ? '●' : '')),
+  pages: P.t?.pages.length || 0, notice: P.notice.hidden ? '' : P.notice.innerText.replace(/\\s+/g, ' ').slice(0, 140),
+  tags: P.t ? [...P.t.pagesEl.querySelectorAll('.ntag')].map(x => x.dataset.c + '=' + x.textContent) : [] }))"""
+
+async def wait(pg, js, s=60):
+    for _ in range(s * 4):
+        try:
+            if await pg.evaluate(js): return True
+        except Exception: pass
+        await pg.wait_for_timeout(250)
+    return False
+
+async def fresh(ctx, pmode):
+    pg = await ctx.new_page(); errs = []
+    pg.on('pageerror', lambda e: errs.append('PE ' + str(e))); pg.on('console', lambda m: m.type == 'error' and errs.append(m.text[:200]))
+    await pg.goto(URL); await wait(pg, '!!window.PDV', 20)
+    await pg.evaluate(f"localStorage.setItem('pdv.pmode', '{str(pmode).lower()}')"); await pg.reload(); await wait(pg, '!!window.PDV', 20); await pg.wait_for_timeout(800)
+    return pg, errs
+
+async def pick(pg, files, pane=1):
+    async with pg.expect_file_chooser() as fc:
+        await pg.evaluate(f"PDV.panes[{pane - 1}].el.querySelector('.b-pick2, .b-pick').click()")
+    await (await fc.value).set_files(files)
+
+async def main():
+    async with async_playwright() as p:
+        b = await p.chromium.launch(executable_path='/usr/bin/google-chrome')
+        ctx = await b.new_context(viewport={'width': 1500, 'height': 950})
+        await ctx.add_init_script("window.showOpenFilePicker=undefined; window.showDirectoryPicker=undefined; if(!sessionStorage.k){localStorage.clear();sessionStorage.k=1;localStorage.setItem('pdv.seen','true');}")
+
+        # ---- 0) 부호의 설명 해석 (단위 시험) ----
+        pg, errs = await fresh(ctx, False)
+        cases = {
+            'kr colon': '【부호의 설명】\n100: 도어 개폐 장치 110: 하우징\n120 : 구동 모터, 130: 감속기\n140a, 140b: 제1·제2 회전 암 S110: 감지 단계\n【청구범위】 【청구항 1】 하우징 10: 무시',
+            'kr range': '부호의 설명\n10: 본체 21~23: 롤러 30a~30c: 핀\n청구범위',
+            'jp': '【符号の説明】\n１０ 本体 ２０ 蓋 ３０ ヒンジ\n【特許請求の範囲】',
+            'en list': 'REFERENCE SIGNS LIST\n10 housing\n12 hinge plate\n14 shaft\n16 spring\nCLAIMS\n1. A device',
+            'en colon': 'List of Reference Numerals\n10: housing; 12: hinge plate; 14: shaft\nWhat is claimed is:',
+        }
+        for k, v in cases.items(): J('signList', k, await pg.evaluate("s => Object.fromEntries(PDV.signList(s))", v))
+        J('signsFromBody ko', await pg.evaluate("s => Object.fromEntries(PDV.signsFromBody(s))", '상기 회전 암(140)은 하우징(110)에 결합된다. 회전 암(140)은 구동 모터(120)에 연결되는 회전 암(140)이다. 하우징(110) 내부에 구동 모터(120)가 있다. 제1 롤러(31)는 회전한다.'))
+        J('signsFromBody en', await pg.evaluate("s => Object.fromEntries(PDV.signsFromBody(s))", 'The hinge plate 12 is mounted on the base frame 20. The hinge plate 12 rotates about the pivot pin 22, and the pivot pin 22 is fixed to the base frame 20. The gap is about 10 mm. In 2019, see FIG. 3 and claim 4.'))
+        sl = await pg.evaluate("s => Object.fromEntries(PDV.signList(s))", cases['kr colon'])
+        assert sl.get('110') == '하우징' and sl.get('120') == '구동 모터' and sl.get('140a') == '제1·제2 회전 암' and sl.get('S110') == '감지 단계' and '10' not in sl, sl
+        sr = await pg.evaluate("s => Object.fromEntries(PDV.signList(s))", cases['kr range']); assert sr.get('22') == '롤러' and sr.get('30b') == '핀', sr
+        se = await pg.evaluate("s => Object.fromEntries(PDV.signList(s))", cases['en list']); assert se == {'10': 'housing', '12': 'hinge plate', '14': 'shaft', '16': 'spring'}, se
+        sj = await pg.evaluate("s => Object.fromEntries(PDV.signList(s))", cases['jp']); assert sj.get('20') == '蓋', sj
+
+        # ---- 1) 되돌리기·다시 단추 ----
+        await pick(pg, [F('EP_reference.pdf')]); await wait(pg, "PDV.panes[0].t?.doc && PDV.panes[0].loadEl.hidden")
+        btn = "() => ['#b-undo', '#b-redo'].map(s => { const b = document.querySelector(s); return (b.disabled ? 'off' : 'on') + ' | ' + b.title; })"
+        J('undo buttons (fresh)', await pg.evaluate(btn))
+        await pg.click('#b-marea')
+        box = await pg.locator('section.pane >> nth=0').locator('.page >> nth=0').bounding_box()
+        for k in range(2):
+            await pg.mouse.move(box['x'] + 80 + k * 120, box['y'] + 120); await pg.mouse.down(); await pg.mouse.move(box['x'] + 160 + k * 120, box['y'] + 180, steps=5); await pg.mouse.up(); await pg.wait_for_timeout(300)
+        await pg.click('#b-marea')
+        n = "PDV.panes[0].t.hls.length"
+        J('after 2 area marks', await pg.evaluate(n), await pg.evaluate(btn))
+        await pg.click('#b-undo'); await pg.wait_for_timeout(200); a1 = await pg.evaluate(n)
+        await pg.click('#b-undo'); await pg.wait_for_timeout(200); a2 = await pg.evaluate(n)
+        J('undo ×2', a1, a2, await pg.evaluate(btn))
+        await pg.click('#b-redo'); await pg.wait_for_timeout(200); r1 = await pg.evaluate(n)
+        J('redo', r1, await pg.evaluate(btn), await pg.evaluate("document.querySelector('#toast')?.innerText || ''"))
+        assert (a1, a2, r1) == (1, 0, 1)
+        # a note field focused but not changed leaves a no-op step: undo skips it
+        await pg.evaluate("(() => { const P = PDV.panes[0]; P.snap('메모 고치기'); })()")
+        await pg.click('#b-undo'); await pg.wait_for_timeout(200); J('undo skips no-op', await pg.evaluate(n)); assert await pg.evaluate(n) == 0
+        await pg.screenshot(path=os.path.join(OUT, 'spec_undo.png'), clip={'x': 0, 'y': 0, 'width': 1500, 'height': 60})
+        # EP: 벡터 도면 → 글자층의 부호로 이름표
+        info = await pg.evaluate("(async () => { const t = PDV.panes[0].t; t.specP = null; const I = await PDV.specScan(t); return { body: I.body, draw: I.draw, from: I.from, map: Object.fromEntries(I.map) }; })()")
+        J('EP scan', info); assert info['draw'] == [2] and info['map'].get('12') == 'hinge plate'
+        await pg.evaluate("PDV.panes[0].el.querySelector('.b-more').click()"); await pg.wait_for_timeout(150)
+        await pg.evaluate("PDV.panes[0].el.querySelector('[data-m=spec]').click()")
+        await wait(pg, "PDV.panes.some(P => P.t?.entry?.spec && P.t.ntag && !P.t.ntag.run)", 30); await pg.wait_for_timeout(500)
+        s = await pg.evaluate(STATE); J('EP split', s)
+        assert any('EP_reference (도면).pdf*' in x for P in s for x in P['tabs']) and sorted(s[1]['tags']) == sorted(['10=housing', '12=hinge plate', '14=shaft', '16=spring']), s
+        await pg.screenshot(path=os.path.join(OUT, 'spec_ep.png'))
+        # 이름표 누르면 본문에서 찾기
+        await pg.locator('section.pane >> nth=1').locator('.ntag[data-c="12"]').first.click(); await pg.wait_for_timeout(800)
+        J('tag click → search in source', await pg.evaluate("({ q: PDV.panes[0].sq.value, n: PDV.panes[0].t.search.m.length, bar: !PDV.panes[0].sbar.hidden })"))
+        assert await pg.evaluate("PDV.panes[0].t.search.m.length") > 5
+        # 이름표 끄기/켜기
+        await pg.evaluate("PDV.panes[1].notice.querySelector('[data-n=sp-tag]').click()"); await pg.wait_for_timeout(200)
+        off = await pg.evaluate("PDV.panes[1].t.pagesEl.querySelectorAll('.ntag').length")
+        await pg.evaluate("PDV.panes[1].notice.querySelector('[data-n=sp-tag]').click()"); await pg.wait_for_timeout(200)
+        on = await pg.evaluate("PDV.panes[1].t.pagesEl.querySelectorAll('.ntag').length"); J('tags off/on', off, on); assert off == 0 and on == 4
+        # 부호 목록
+        await pg.evaluate("PDV.panes[1].notice.querySelector('[data-n=sp-list]').click()"); await pg.wait_for_timeout(300)
+        J('list dialog', await pg.evaluate("document.querySelector('#dlg').innerText.replace(/\\s+/g,' ').slice(0,300)"))
+        await pg.screenshot(path=os.path.join(OUT, 'spec_list.png')); await pg.keyboard.press('Escape'); await pg.wait_for_timeout(200)
+        # 확대해도 이름표 자리 유지 (퍼센트 위치)
+        await pg.evaluate("PDV.panes[1].setScale(1.6)"); await pg.wait_for_timeout(600)
+        J('zoomed tag font', await pg.evaluate("getComputedStyle(PDV.panes[1].t.pagesEl.querySelector('.ntag')).fontSize"))
+        J('errors', errs); assert not errs
+        await pg.close()
+
+        # ---- 2) 특허 업무 모드: 명세서 하나를 열면 자동으로 나눔 (래스터 그림은 숫자 글자 인식, 눕힌 그림 포함) ----
+        pg, errs = await fresh(ctx, True)
+        await pick(pg, [F('명세서_자체.pdf')])
+        ok = await wait(pg, "PDV.panes.some(P => P.t?.entry?.spec && P.t.ntag && !P.t.ntag.run)", 120); await pg.wait_for_timeout(600)
+        s = await pg.evaluate(STATE); J('auto split (pmode)', ok, s)
+        dp = next(P for P in s if any('(도면)' in x for x in P['tabs']))
+        assert dp['pages'] == 3, dp
+        tags = set(dp['tags']); J('tags', sorted(tags))
+        assert {'110=하우징', '120=구동 모터', '130=감속기', '140=회전 암', '150=센서'} <= tags, tags
+        await pg.screenshot(path=os.path.join(OUT, 'spec_auto.png'))
+        # 쪽마다 스크린샷 (래스터·벡터·눕힌 그림)
+        for k in range(3):
+            await pg.evaluate(f"(() => {{ const P = PDV.panes.find(P => P.t?.entry?.spec); P.go({k}); }})()"); await pg.wait_for_timeout(700)
+            P2 = await pg.evaluate("PDV.panes.findIndex(P => P.t?.entry?.spec)")
+            await pg.locator('section.pane').nth(P2).screenshot(path=os.path.join(OUT, f'spec_auto_p{k + 1}.png'))
+        J('dirty? (view only)', await pg.evaluate("PDV.panes.find(P => P.t?.entry?.spec).t.dirty"))
+        assert not await pg.evaluate("PDV.panes.find(P => P.t?.entry?.spec).t.dirty")
+        # 같은 파일을 다시 열면 새로 만들지 않고 그 탭으로
+        await pg.evaluate("(async () => { const P = PDV.panes[0]; await PDV.specSplit(P, P.t); })()"); await pg.wait_for_timeout(500)
+        J('again → no duplicate', await pg.evaluate("PDV.panes.reduce((a, P) => a + P.tabs.filter(t => t.entry?.spec).length, 0)"))
+        # 캐시: 도면 탭을 닫고 다시 나누면 글자 인식 없이 바로
+        await pg.evaluate("(async () => { const P = PDV.panes.find(P => P.t?.entry?.spec); await P.closeTab(P.t, true); })()"); await pg.wait_for_timeout(300)
+        t0 = await pg.evaluate("performance.now()")
+        await pg.evaluate("(async () => { const P = PDV.panes[0]; await PDV.specSplit(P, P.t); })()")
+        await wait(pg, "PDV.panes.some(P => P.t?.entry?.spec && P.t.ntag && !P.t.ntag.run)", 30)
+        J('cached re-split ms', round(await pg.evaluate("performance.now()") - t0), len((await pg.evaluate(STATE))[1]['tags']))
+        J('errors', errs); assert not errs
+        await pg.close()
+
+        # ---- 3) 일반 모드: 공보(KIPRIS 형식) → 알림의 '도면 나눠 보기' ----
+        pg, errs = await fresh(ctx, False)
+        await pick(pg, [F('공개특허_KIPRIS.pdf')])
+        await wait(pg, "PDV.panes[0].t?.specInfo", 30); await pg.wait_for_timeout(300)
+        s = await pg.evaluate(STATE); J('kipris notice', s[0]['notice'], await pg.evaluate("(() => { const I = PDV.panes[0].t.specInfo; return { body: I.body, draw: I.draw, from: I.from, map: Object.fromEntries(I.map) }; })()"))
+        assert '도면 나눠 보기' in s[0]['notice']
+        await pg.evaluate("PDV.panes[0].notice.querySelector('[data-n=sp-split]').click()")
+        await wait(pg, "PDV.panes.some(P => P.t?.entry?.spec && P.t.ntag && !P.t.ntag.run)", 120); await pg.wait_for_timeout(500)
+        s = await pg.evaluate(STATE); J('kipris split', s)
+        tags = set(s[1]['tags']); assert {'10=본체', '20=커버', '30=힌지', '40=손잡이', '50=탄성 부재'} <= tags, tags
+        await pg.locator('section.pane').nth(1).screenshot(path=os.path.join(OUT, 'spec_kipris.png'))
+        J('errors', errs); assert not errs
+        await pg.close()
+
+        # ---- 4) 목록 없는 영문(US) / 일반 문서 ----
+        pg, errs = await fresh(ctx, True)
+        await pick(pg, [F('US_nolist.pdf')])
+        await wait(pg, "PDV.panes.some(P => P.t?.entry?.spec && P.t.ntag && !P.t.ntag.run)", 120); await pg.wait_for_timeout(500)
+        s = await pg.evaluate(STATE); J('US (names from body)', s)
+        sp = await pg.evaluate("Object.fromEntries(PDV.panes.find(P => P.t?.entry?.spec).t.entry.spec.map)"); J('US map', sp)
+        assert sp.get('12') == 'hinge plate' and sp.get('20') == 'base frame' and '10' not in sp
+        await pg.evaluate("(async () => { for (const P of PDV.panes) for (const t of [...P.tabs]) await P.closeTab(t, true); })()"); await pg.wait_for_timeout(300)
+        await pick(pg, [F('일반문서.pdf')]); await wait(pg, "PDV.panes[0].t?.doc && PDV.panes[0].loadEl.hidden"); await pg.wait_for_timeout(2500)
+        s = await pg.evaluate(STATE); J('plain report (no split)', s)
+        assert not any('(도면)' in x for P in s for x in P['tabs']) and '명세서' not in s[0]['notice']
+        J('errors', errs); assert not errs
+        await b.close()
+        print('ALL OK')
+asyncio.run(main())
