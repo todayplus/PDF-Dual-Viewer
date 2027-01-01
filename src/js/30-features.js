@@ -88,7 +88,7 @@ async function pickFolder(P) {
 async function pickEntries() {
   if (NATIVE) return (await NATIVE.openDialog() || []).map(p => ({ name: baseName(p), native: p, path: '' }));
   if (window.showOpenFilePicker) {
-    try { return (await showOpenFilePicker({ multiple: true, types: [{ description: 'PDF·메일(eml)·그림·HTML', accept: { 'application/pdf': ['.pdf'], 'message/rfc822': ['.eml'], 'image/*': ['.jpg', '.jpeg', '.jfif', '.png', '.gif', '.bmp', '.webp', '.tif', '.tiff'], 'text/html': ['.html', '.htm'] } }] })).map(h => ({ name: h.name, handle: h })); }
+    try { return (await showOpenFilePicker({ multiple: true, types: [{ description: 'PDF·메일(eml)·그림·HTML·특허 문서(HLT)', accept: { 'application/pdf': ['.pdf'], 'message/rfc822': ['.eml'], 'image/*': ['.jpg', '.jpeg', '.jfif', '.png', '.gif', '.bmp', '.webp', '.tif', '.tiff'], 'text/html': ['.html', '.htm'], 'application/x-hlt': ['.hlt'] } }] })).map(h => ({ name: h.name, handle: h })); }
     catch (e) { if (e.name === 'AbortError') return []; }
   }
   return new Promise(res => { const inp = $('#fileIn'); inp.onchange = () => { const es = [...inp.files].map(f => ({ name: f.name, file: f })); inp.value = ''; res(es); }; inp.click(); });
@@ -121,7 +121,7 @@ async function dropEntries(e, P = panes[S.active]) {
     const paths = [...e.dataTransfer.files].map(f => NATIVE.pathOf(f)).filter(Boolean);
     for (const p of paths) if (!isDocName(p) && await loadNativeDir(p)) { P.openMenu(); return null; }
     const es = paths.filter(p => isDocName(p)).map(p => ({ name: baseName(p), native: p, path: '' }));
-    if (!es.length) { toast('PDF·메일(eml)·그림·HTML 파일만 열 수 있습니다'); return null; }
+    if (!es.length) { toast('PDF·메일(eml)·그림·HTML·특허 문서(HLT) 파일만 열 수 있습니다'); return null; }
     return es;
   }
   const items = [...(e.dataTransfer.items || [])].filter(it => it.kind === 'file');
@@ -132,7 +132,7 @@ async function dropEntries(e, P = panes[S.active]) {
   if (dir) { await loadDirHandle(dir); IDB.set('lastDir', dir); P.openMenu(); return null; }
   const es = [];
   files.forEach((f, k) => { if (f && (isDocName(f.name) || f.type === 'application/pdf')) es.push({ name: f.name, file: f, handle: hs[k]?.kind === 'file' ? hs[k] : null }); });
-  if (!es.length) { toast('PDF·메일(eml)·그림·HTML 파일만 열 수 있습니다'); return null; }
+  if (!es.length) { toast('PDF·메일(eml)·그림·HTML·특허 문서(HLT) 파일만 열 수 있습니다'); return null; }
   return es;
 }
 function addRecent(e) {

@@ -4,7 +4,8 @@
 #  C EP_reference.pdf   : 영문 REFERENCE SIGNS LIST(콜론 없음) + FIG. 1 벡터 도면
 #  D US_nolist.pdf      : 영문, 부호 목록 없음 — 본문 'the hinge plate 12'에서 이름 추출
 #  E 일반문서.pdf        : 'Figure 1'이 있는 일반 보고서 — 명세서로 보면 안 됨
-import os, asyncio, urllib.parse
+#  F 명세서_서식작성기.hlt: 지식재산처 서식작성기 문서(한글 Lite) — 작성기 줄바꿈이 든 문단, 쪽 나눔, 【부호의 설명】, 【도 1】·【도 2】 TIFF 그림
+import os, asyncio, urllib.parse, struct, zlib, io
 from PIL import Image, ImageDraw, ImageFont
 from playwright.async_api import async_playwright
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -96,6 +97,42 @@ def html_E():
     body = ''.join('<p>The quarterly report shows revenue growth in all regions. Figure 1 summarises the sales of 2023 and 2024 by region and product line.</p>' for _ in range(12))
     return f"""<!doctype html><meta charset="utf-8"><title>Report</title><style>{PAGE_CSS}</style>{body}<div class="pb" style="text-align:center">Figure 1<img src="u1.png"></div>"""
 
+def wrap(s, w=76, first=70):
+    """the writer's layout: lines of about w columns (Hangul 2, others 1), a bare CR LF between them"""
+    out, cur, n, lim = [], '', 0, first
+    for ch in s:
+        c = 2 if ord(ch) > 0x7f else 1
+        if n + c > lim: out.append(cur); cur, n, lim = '', 0, w
+        cur += ch; n += c
+    return '\r\n'.join(out + [cur])
+
+def hlt_F(path):
+    """a patent document as the office's writer keeps it: 'HAN Lite Document' head (264 bytes) + one raw deflate stream:
+       identifier table (with NULs) · NUL · CP949 text (0x15 CR LF ends a paragraph, FF CR LF breaks the page, '_' = a picture) ·
+       end mark · pictures (height, width, 12 zero bytes, byte length, TIFF)"""
+    body_p = '표시 장치(10)는 본체(10), 덮개(20) 및 손잡이(30)를 포함할 수 있고, 덮개(20)는 본체(10)의 위쪽을 덮을 수 있으며, 손잡이(30)는 덮개(20)에 고정될 수 있다.'
+    paras = ['【발명의 설명】', '【발명의 명칭】', '표시 장치 및 방법{DISPLAY APPARATUS AND METHOD}', '【기술분야】', '본 발명은 표시 장치에 관한 것이다.',
+             '【발명의 배경이 되는 기술】'] + [body_p * 2] * 6 + ['【도면의 간단한 설명】', '도 1은 표시 장치의 사시도이다.', '도 2는 표시 장치의 분해도이다.',
+             '【발명을 실시하기 위한 구체적인 내용】'] + [body_p * 3] * 10 + ['【부호의 설명】', '10 : 본체', '20 : 덮개', '30 : 손잡이', '40 : 경첩',
+             '\x0c【청구범위】', '【청구항 1】', '본체;', '상기 본체의 위쪽을 덮는 덮개; 및', '상기 덮개에 고정되는 손잡이;', '를 포함하는 표시 장치.',
+             '\x0c【요약서】', '【요약】', '본 발명은 표시 장치에 관한 것이다.', '【대표도】', '도 1', '\x0c【도면】', '【도 1】', '_', '\x0c【도 2】', '_']
+    txt = ''
+    for q in paras:
+        pb = q.startswith('\x0c'); q = q.lstrip('\x0c')
+        txt += ('\x0c\r\n' if pb else '') + wrap(q) + '\x15\r\n'
+    table = b''.join(('【' + n + '】').encode('cp949').ljust(0x43, b'\0') for n in ['발명의 설명', '발명의 명칭', '기술분야', '청구범위'])
+    pics = b''
+    for parts in ([('10', (200, 200, 900, 700)), ('20', (300, 260, 600, 480))], [('30', (240, 300, 600, 560)), ('40', (700, 640, 1050, 900))]):
+        drawing(os.path.join(HERE, '_f.png'), parts, size=(1400, 1100))
+        im = Image.open(os.path.join(HERE, '_f.png')).convert('RGB'); bio = io.BytesIO(); im.save(bio, 'TIFF'); tif = bio.getvalue()
+        w, h = 425, round(425 * im.height / im.width)
+        pics += b'\0' * 40 + struct.pack('<II', h, w) + b'\0' * 12 + struct.pack('<I', len(tif)) + tif
+    os.remove(os.path.join(HERE, '_f.png'))
+    body = b'\0' * 44 + table + b'\0\xff\xff\xff\xff\0G\0\0' + txt.encode('cp949') + b'~`!@#$%^&*()-+|=-TeCfMt\r\n\x01\0\0\0' + b'\0' * 64 + pics
+    co = zlib.compressobj(9, zlib.DEFLATED, -15); z = co.compress(body) + co.flush()
+    head = b'HAN Lite Document\0\0\0'.ljust(0x24, b'\0') + '특허 출원서의 명세서등 서식'.encode('cp949').ljust(0x72, b'\0') + '대한민국 특허청'.encode('cp949').ljust(0x39, b'\0') + b'2026-08-20'
+    open(path, 'wb').write(head.ljust(0x108, b'\0') + z + b'2\x0e\x859\x1b\x1d\xa9\x02')
+
 async def main():
     drawing(os.path.join(HERE, 'd1.png'), [('110', (220, 260, 700, 600)), ('140', (760, 330, 1000, 520)), ('150', (300, 760, 620, 950))], touch=('150',),
             words=[(330, 972, '후행 차량'), (520, 972, '160'), (760, 640, 'i1, i3'), (820, 860, '150-1')])   # 160 right after Hangul words (read as one word), i1 next to i3
@@ -103,6 +140,7 @@ async def main():
     drawing(os.path.join(HERE, 'b1.png'), [('10', (220, 260, 820, 900)), ('20', (300, 330, 600, 520))])
     drawing(os.path.join(HERE, 'b2.png'), [('30', (240, 300, 600, 560)), ('40', (700, 700, 1050, 950)), ('50', (260, 760, 560, 1000))], rotate=-90)   # set sideways the other way (turned clockwise)
     thin_serif(os.path.join(HERE, 'b3.png'))
+    hlt_F(os.path.join(HERE, '명세서_서식작성기.hlt')); print('명세서_서식작성기.hlt')
     drawing(os.path.join(HERE, 'u1.png'), [('12', (220, 260, 700, 600)), ('20', (760, 330, 1050, 520))])
     files = {'명세서_자체.pdf': html_A(), '공개특허_KIPRIS.pdf': html_B(), 'EP_reference.pdf': html_C(), 'US_nolist.pdf': html_D(), '일반문서.pdf': html_E()}
     async with async_playwright() as p:

@@ -6,11 +6,11 @@ const { fileURLToPath } = require('url');
 const updater = require('./updater');
 
 const IMG_EXTS = ['jpg', 'jpeg', 'jfif', 'png', 'gif', 'bmp', 'webp', 'tif', 'tiff'];
-const isPdf = p => /\.(pdf|eml|jpe?g|jfif|png|gif|bmp|webp|tiff?|html?)$/i.test(p);   // PDF, mail (.eml), pictures and HTML pages open in the app
+const isPdf = p => /\.(pdf|eml|jpe?g|jfif|png|gif|bmp|webp|tiff?|html?|hlt)$/i.test(p);   // PDF, mail (.eml), pictures, HTML pages and patent documents (.hlt) open in the app
 const isHtml = p => /\.html?$/i.test(p);
 // attachments of a mail: what may be saved, and what may be handed to its own program (documents and pictures only, never programs or scripts)
 const SAVE_OK = /\.(pdf|md|xlsx|csv|txt|eml|hwp|hwpx|hwt|doc|docx|dot|dotx|rtf|odt|ppt|pptx|pps|ppsx|odp|xls|xlsm|ods|jpe?g|png|gif|bmp|tiff?|webp|heic|zip|7z|rar|json|xml|log|ics|dat)$/i;
-const OPEN_OK = /\.(pdf|hwp|hwpx|hwt|doc|docx|dot|dotx|rtf|odt|ppt|pptx|pps|ppsx|odp|xls|xlsx|xlsm|csv|ods|txt|log|md|jpe?g|png|gif|bmp|tiff?|webp|eml)$/i;
+const OPEN_OK = /\.(pdf|hlt|hwp|hwpx|hwt|doc|docx|dot|dotx|rtf|odt|ppt|pptx|pps|ppsx|odp|xls|xlsx|xlsm|csv|ods|txt|log|md|jpe?g|png|gif|bmp|tiff?|webp|eml)$/i;
 const safeName = n => String(n || '').replace(/[\u0000-\u001f\u007f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').replace(/[\\/:*?"<>|]/g, '_').replace(/^[\s.]+|[\s.]+$/g, '').slice(-180);
 const pdfArgs = (argv, cwd = process.cwd()) => argv.slice(1)
   .filter(a => a && !a.startsWith('-') && isPdf(a))
@@ -105,7 +105,7 @@ ipcMain.handle('detach', (e, payload, at = {}) => new Promise(res => {
 }));
 ipcMain.handle('detach-take', (e, token) => { const j = detachJobs.get(String(token)); if (!j) return null; detachJobs.delete(String(token)); j.done(); return j.payload; });
 ipcMain.handle('read', async (e, p) => {
-  if (!isPdf(p)) throw new Error('PDF·메일(eml)·그림·HTML 파일만 읽을 수 있습니다');
+  if (!isPdf(p)) throw new Error('PDF·메일(eml)·그림·HTML·HLT 파일만 읽을 수 있습니다');
   lastDir = path.dirname(p);
   return fs.promises.readFile(p);
 });
@@ -185,7 +185,7 @@ ipcMain.handle('write', async (e, p, data) => {
   return true;
 });
 ipcMain.handle('open-dialog', async e => {
-  const r = await dialog.showOpenDialog(parentOf(e), { title: 'PDF·메일·그림·HTML 열기', defaultPath: lastDir || undefined, properties: ['openFile', 'multiSelections'], filters: [{ name: 'PDF·메일·그림·HTML', extensions: ['pdf', 'eml', ...IMG_EXTS, 'html', 'htm'] }, { name: 'PDF', extensions: ['pdf'] }, { name: '메일 (eml)', extensions: ['eml'] }, { name: '그림 (jpg·png·tif 등)', extensions: IMG_EXTS }, { name: '웹 문서 (html)', extensions: ['html', 'htm'] }] });
+  const r = await dialog.showOpenDialog(parentOf(e), { title: 'PDF·메일·그림·HTML·HLT 열기', defaultPath: lastDir || undefined, properties: ['openFile', 'multiSelections'], filters: [{ name: 'PDF·메일·그림·HTML·HLT', extensions: ['pdf', 'eml', ...IMG_EXTS, 'html', 'htm', 'hlt'] }, { name: 'PDF', extensions: ['pdf'] }, { name: '메일 (eml)', extensions: ['eml'] }, { name: '그림 (jpg·png·tif 등)', extensions: IMG_EXTS }, { name: '웹 문서 (html)', extensions: ['html', 'htm'] }, { name: '특허 문서 (hlt)', extensions: ['hlt'] }] });
   if (!r.canceled && r.filePaths[0]) lastDir = path.dirname(r.filePaths[0]);
   return r.canceled ? [] : r.filePaths;
 });

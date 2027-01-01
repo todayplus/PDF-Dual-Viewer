@@ -9,7 +9,7 @@ const FIG_LINE = new RegExp(String.raw`^(?:${FIG_LABEL}\s*)+$|^(?:U\.?\s?S\.?\s+
 const SPEC_MARK = /부\s*호\s*의\s*설\s*명|청\s*구\s*범\s*위|【\s*청\s*구\s*항|특\s*허\s*청\s*구\s*의\s*범\s*위|발\s*명\s*의\s*설\s*명|符号の説明|特許請求の範囲|权利要求|附图说明|Reference\s+Signs|What\s+is\s+claimed|We\s+claim|BRIEF\s+DESCRIPTION\s+OF\s+(?:THE\s+)?DRAWINGS|\bCLAIMS\b/;
 const SIGN_HEAD = [/【\s*부\s*호\s*의\s*설\s*명\s*】|부\s*호\s*의\s*설\s*명|【\s*符\s*号\s*の\s*説\s*明\s*】|附\s*图\s*标\s*记\s*说\s*明|REFERENCE\s+NUMERALS/g,
   /Reference\s+Signs\s+List|List\s+of\s+Reference\s+(?:Signs|Numerals|Characters|Symbols)|(?:Description|Explanation)\s+of\s+(?:the\s+)?(?:Reference\s+)?(?:Numerals|Signs|Symbols|Characters)/gi];
-const SIGN_END = /【[^】\n]{1,24}】|청\s*구\s*범\s*위|특\s*허\s*청\s*구|What\s+is\s+claimed|We\s+claim|\bCLAIMS\b|【請求|权利要求/;
+const SIGN_END = /【(?!\s*\d{4,5}\s*】)[^】\n]{1,24}】|청\s*구\s*범\s*위|특\s*허\s*청\s*구|What\s+is\s+claimed|We\s+claim|\bCLAIMS\b|【請求|权利要求/;
 const CODE_SRC = String.raw`(?:[A-Za-z]{1,2}\s?)?\d{1,4}[A-Za-z]?(?:-\d{1,2}(?!\d))?'*`;    // 110, 110a, S110, i1 (정보 부호), 115b-1 (하위 부호)
 const CODE_ONE = /^[A-Za-z]{0,2}\d{1,4}[A-Za-z]?(?:-\d{1,2})?'*$/;
 /* the characters of a word as read, keeping the hyphen of 115b-1 (but not one at either end: a bit of a leader line) */
@@ -27,10 +27,12 @@ async function specScan(t) {
     info.forEach((x, i) => {
       const m = FIG_STRONG.exec(x.str);
       if (m) { const after = compact(x.str.slice(m.index).replace(new RegExp(FIG_STRONG.source, 'g'), '')).length; if (x.n < 900 || after < 250) draw[i] = true; return; }
-      if (x.n < 600 && x.str.normalize('NFKC').split('\n').some(l => FIG_LINE.test(l.trim()))) draw[i] = true;
+      // a label alone on its line — but not '도 1' under 【대표도】 on the abstract's own page (a page with only 【대표도】 shows the picture)
+      if (x.n < 600 && !/【\s*요\s*약/.test(x.str) && x.str.normalize('NFKC').split('\n').some(l => FIG_LINE.test(l.trim()))) draw[i] = true;
     });
     // a page with (almost) no text next to a drawing page is a drawing without a label; so is a short page between two drawing pages
-    for (let ch = true; ch;) { ch = false; for (let i = 0; i < n; i++) if (!draw[i] && (info[i].n < 40 || (info[i].n < 600 && draw[i - 1] && draw[i + 1])) && (draw[i - 1] || draw[i + 1])) { draw[i] = ch = true; } }
+    const textual = x => /【\s*(?:요\s*약|청\s*구|발\s*명)/.test(x.str);   // the abstract, claims or description, however short
+    for (let ch = true; ch;) { ch = false; for (let i = 0; i < n; i++) if (!draw[i] && !textual(info[i]) && (info[i].n < 40 || (info[i].n < 600 && draw[i - 1] && draw[i + 1])) && (draw[i - 1] || draw[i + 1])) { draw[i] = ch = true; } }
     const textPages = info.filter(x => x.n >= 40).length;
     const body = [], drawings = [];
     draw.forEach((d, i) => (d ? drawings : body).push(i));
@@ -138,7 +140,8 @@ async function specAfterLoad(t) {
   const e = t.entry; if (!e || !t.doc) return;
   if (e.spec) { specTags(t); return; }
   const user = e.userOpen; delete e.userOpen;
-  if (e.isNew || e.mkey || e.sample || e.img || e.conv || t.pages.length < 2) return;
+  const hlt = e.kind === 'hlt';   // a patent document (.hlt) made into a PDF is a spec like any other; from a mail it is only offered
+  if (e.isNew || (e.mkey && !hlt) || e.sample || e.img || (e.conv && !hlt) || t.pages.length < 2) return;
   const info = await specScan(t).catch(err => { console.warn(err); return null; });
   if (!info || !t.doc || !info.draw.length) return;
   t.specInfo = info;

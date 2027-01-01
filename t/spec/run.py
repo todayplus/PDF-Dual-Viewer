@@ -52,6 +52,7 @@ async def main():
             'kr gazette (등록공보)': '부호의 설명\n[0073] 10:터널 20:차량\n30:물체 110:차량 촬영부\n140:조사영역부\n150;제어부 160:통신부\n270:관리서버\n등록특허 10-1339456\n- 8 -',
             'kr sub-numbers': '【부호의 설명】\n115b : 향기장치\n115b-1 : 카트리지 시스템\n115b-2 : 분사 노즐\n100-1 : 보조 장치\n10-12 : 롤러\n【청구범위】',
             'kr para no + info codes': '【부호의 설명】\n【0097】100 : 도로 유고 검지 및 알림 시스템\n101 : 영상촬영부\n701 : 구동부\ni1 : 촬영이미지정보들\ni3 : 유고 상황임이 판정된 차량의 차량정보\nV : 차량(C)의 속도\n【청구범위】',
+            'kr para no on every entry': '【부호의 설명】\n【0131】\n100 : 문서 비교 표시 장치\n【0132】\n110 : 문서 관리부\n【0133】\n120 : 화면 구성부\n【청구범위】',
             'jp': '【符号の説明】\n１０ 本体 ２０ 蓋 ３０ ヒンジ\n【特許請求の範囲】',
             'en list': 'REFERENCE SIGNS LIST\n10 housing\n12 hinge plate\n14 shaft\n16 spring\nCLAIMS\n1. A device',
             'en colon': 'List of Reference Numerals\n10: housing; 12: hinge plate; 14: shaft\nWhat is claimed is:',
@@ -208,6 +209,37 @@ async def main():
         await pick(pg, [F('일반문서.pdf')]); await wait(pg, "PDV.panes[0].t?.doc && PDV.panes[0].loadEl.hidden"); await pg.wait_for_timeout(2500)
         s = await pg.evaluate(STATE); J('plain report (no split)', s)
         assert not any('(도면)' in x for P in s for x in P['tabs']) and '명세서' not in s[0]['notice']
+        J('errors', errs); assert not errs
+        await pg.close()
+
+        # ---- 5) 특허 문서(HLT, 서식작성기 한글 Lite) → PDF, 특허 업무 모드면 도면 나눠 보기 ----
+        pg, errs = await fresh(ctx, True)
+        await pick(pg, [F('명세서_서식작성기.hlt')])
+        await wait(pg, "PDV.panes.some(P => P.t?.entry?.spec && P.t.ntag && !P.t.ntag.run)", 120); await pg.wait_for_timeout(500)
+        s = await pg.evaluate(STATE); J('HLT', s)
+        src = await pg.evaluate("""(async () => { const t = PDV.panes[0].t, txt = []; for (let i = 0; i < t.pages.length; i++) { const p = await t.doc.getPage(i + 1), c = await p.getTextContent(); txt.push(c.items.map(x => x.str).join(' ')); }
+          return { name: t.name, kind: t.entry.kind, conv: !!t.entry.conv, pages: t.pages.length, first: txt[0].slice(0, 160), all: txt.join(' | ') }; })()""")
+        J('HLT pdf', {k: v for k, v in src.items() if k != 'all'})
+        allt = src['all'].replace(' ', '')
+        assert src['kind'] == 'hlt' and src['conv'] and src['name'] == '명세서_서식작성기.hlt'
+        assert '【발명의설명】' in allt and '【0001】본발명은표시장치에관한것이다.' in allt and '표시장치및방법{DISPLAYAPPARATUSANDMETHOD}' in allt
+        assert '덮개(20)는본체(10)의위쪽을' in allt, 'a line wrap of the writer (bare CR LF) runs on'
+        para = [int(x) for x in __import__('re').findall(r'【(\d{4})】', src['all'])]
+        J('HLT paragraph numbers', para[:3], para[-3:]); assert para == list(range(1, len(para) + 1)) and len(para) == 1 + 6 + 2 + 10 + 4
+        sp = await pg.evaluate("(() => { const x = PDV.panes.find(P => P.t?.entry?.spec).t; return { map: Object.fromEntries(x.entry.spec.map), from: x.entry.spec.from, pages: x.pages.length }; })()")
+        J('HLT spec', sp); assert sp['map'] == {'10': '본체', '20': '덮개', '30': '손잡이', '40': '경첩'} and sp['from'] == 'list' and sp['pages'] == 2
+        tags = sorted(set(x.split('=')[0] for P in s for x in P['tags'])); J('HLT drawing codes', tags); assert tags == ['10', '20', '30', '40'], tags
+        pn = await pg.evaluate("""(async () => { const t = PDV.panes[0].t, out = []; for (let i = 0; i < t.pages.length; i++) { const c = await (await t.doc.getPage(i + 1)).getTextContent(); const s = c.items.map(x => x.str).join(''); out.push(/【청구범위】|【요약서】|【도 \\d+】/.exec(s)?.[0] || ''); } return out; })()""")
+        J('HLT page starts', pn); assert pn.count('【청구범위】') == 1 and pn[-2:] == ['【도 1】', '【도 2】'] and '【요약서】' in pn
+        await pg.screenshot(path=os.path.join(OUT, 'spec_hlt.png'))
+        import base64
+        b64 = base64.b64encode(open(F('명세서_서식작성기.hlt'), 'rb').read()).decode()
+        att = await pg.evaluate("""async b64 => { const u8 = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+          const out = await PDV.mailDebug.attachmentPdf({ name: '명세서.hlt', mime: 'application/octet-stream', bytes: u8 }, { title: '명세서.hlt' });
+          const d = await PDFLib.PDFDocument.load(out); return { head: String.fromCharCode(...out.subarray(0, 5)), pages: d.getPageCount() }; }""", b64)
+        J('HLT mail attachment', att); assert att == {'head': '%PDF-', 'pages': 7}
+        bad = await pg.evaluate("""async () => { try { await PDV.mailDebug.attachmentPdf({ name: '깨진.hlt', bytes: new Uint8Array(500) }, {}); return 'no error'; } catch (e) { return e.message; } }""")
+        J('HLT not a HAN Lite file', bad); assert 'HLT' in bad
         J('errors', errs); assert not errs
         await b.close()
         print('ALL OK')
