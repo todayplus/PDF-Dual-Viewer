@@ -86,7 +86,8 @@ async function encodePixels(rgba, W, H) {
 }
 
 /* ---------- pages → PDF: picture of the page + invisible text (3 Tr) in the glyphless font ----------
-   page: { w, h (pt), img: {width,height,cs,bpc,data} | {jpeg, width, height}, texts: [{ s, x, base, w, size } in pt from the top-left] } */
+   page: { w, h (pt), img: {width,height,cs,bpc,data} | {jpeg, width, height}, texts: [{ s, x, base, w, size } in pt from the top-left],
+           draws?: [{ img (as above), x, y, w, h (pt from the top-left) }] — pictures placed on the page at their own resolution (HLT drawings) } */
 async function makePdf(pages, meta = {}) {
   const { PDFDocument, PDFName, PDFString, PDFHexString, PDFBool } = PL;
   const pd = await PDFDocument.create({ updateMetadata: false }), C = pd.context;
@@ -128,6 +129,13 @@ async function makePdf(pages, meta = {}) {
       else ref = C.register(C.stream(p.img.data, { Type: 'XObject', Subtype: 'Image', Width: p.img.width, Height: p.img.height, ColorSpace: p.img.cs, BitsPerComponent: p.img.bpc, Filter: 'FlateDecode', Interpolate: true }));
       page.node.setXObject(PDFName.of('Im0'), ref);
       cs += `q ${f(p.w)} 0 0 ${f(p.h)} 0 0 cm /Im0 Do Q\n`;
+    }
+    for (const [k, d] of (p.draws || []).entries()) {
+      let ref;
+      if (d.img.jpeg) { const im = await pd.embedJpg(d.img.jpeg); await im.embed(); ref = im.ref; C.lookup(ref)?.dict?.set(PDFName.of('Interpolate'), PDFBool.True); }
+      else ref = C.register(C.stream(d.img.data, { Type: 'XObject', Subtype: 'Image', Width: d.img.width, Height: d.img.height, ColorSpace: d.img.cs, BitsPerComponent: d.img.bpc, Filter: 'FlateDecode', Interpolate: true }));
+      page.node.setXObject(PDFName.of('Im' + (k + 1)), ref);
+      cs += `q ${f(d.w)} 0 0 ${f(d.h)} ${f(d.x)} ${f(p.h - d.y - d.h)} cm /Im${k + 1} Do Q\n`;
     }
     if (fontRef && p.texts?.length) {
       page.node.setFontDictionary(PDFName.of('FG'), fontRef);

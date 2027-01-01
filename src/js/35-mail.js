@@ -4,9 +4,10 @@ const isMailName = n => /\.eml$/i.test(String(n || ''));
 const IMG_EXT = 'jpe?g|jfif|png|gif|bmp|webp|tiff?';   // pictures open as a PDF made from them (34-convert imagePdf)
 const isImgName = n => new RegExp(`\\.(${IMG_EXT})$`, 'i').test(String(n || ''));
 const isHtmlName = n => /\.html?$/i.test(String(n || ''));   // HTML pages open as a PDF made from them (34-convert htmlEntry)
-const isDocName = n => /\.(pdf|eml)$/i.test(String(n || '')) || isImgName(n) || isHtmlName(n);
+const isHltName = n => /\.hlt$/i.test(String(n || ''));     // 지식재산처 서식작성기 문서 (.hlt) → PDF (36-hlt)
+const isDocName = n => /\.(pdf|eml)$/i.test(String(n || '')) || isImgName(n) || isHtmlName(n) || isHltName(n);
 // file types the Windows app may hand to their own program (never scripts or programs)
-const NATIVE_OPEN_RE = /\.(pdf|hwp|hwpx|hwt|doc|docx|dot|dotx|rtf|odt|ppt|pptx|pps|ppsx|odp|xls|xlsx|xlsm|csv|ods|txt|log|md|jpe?g|png|gif|bmp|tiff?|webp|eml)$/i;
+const NATIVE_OPEN_RE = /\.(pdf|hlt|hwp|hwpx|hwt|doc|docx|dot|dotx|rtf|odt|ppt|pptx|pps|ppsx|odp|xls|xlsx|xlsm|csv|ods|txt|log|md|jpe?g|png|gif|bmp|tiff?|webp|eml)$/i;
 const MIME_EXT = { 'application/pdf': '.pdf', 'image/jpeg': '.jpg', 'image/png': '.png', 'image/gif': '.gif', 'image/bmp': '.bmp', 'image/webp': '.webp', 'image/tiff': '.tif', 'text/plain': '.txt', 'text/html': '.html', 'text/csv': '.csv', 'message/rfc822': '.eml', 'text/calendar': '.ics', 'application/zip': '.zip' };
 const extFor = mime => MIME_EXT[String(mime || '').toLowerCase().split(';')[0].trim()] || '';
 const safeFileName = n => String(n || '').replace(/[\u0000-\u001f\u007f‎‏‪-‮⁦-⁩]/g, '').replace(/[\\/:*?"<>|]/g, '_').replace(/^[\s.]+|[\s.]+$/g, '').slice(-180);
@@ -85,7 +86,7 @@ function attEntry(M, a) {
   if (a.entry) return a.entry;
   if (a.kind === 'mail') return a.entry = { name: isMailName(a.name) ? a.name : a.name + '.eml', bytes: a.bytes, path: '', nested: `${M.key}#${a.i}`, norecent: true };
   const name = a.kind === 'pdf' && /\.pdf$/i.test(a.name) ? a.name : a.name + '.pdf';
-  return a.entry = { ...(a.kind === 'pdf' && a.saved ? a.saved : {}), name, make: () => attachmentPdf(a, { title: a.name, date: M.dateObj }), mkey: `${M.key}#${a.i}`, mailId: M.id, att: a.i, kind: a.kind, prev: a.mode === 'prev', norecent: true, loadMsg: a.mode === 'prev' ? `${a.label} 미리보기 만드는 중…` : a.kind === 'img' ? '그림을 PDF로 바꾸는 중…' : '첨부 여는 중…' };
+  return a.entry = { ...(a.kind === 'pdf' && a.saved ? a.saved : {}), name, make: () => attachmentPdf(a, { title: a.name, date: M.dateObj }), mkey: `${M.key}#${a.i}`, mailId: M.id, att: a.i, kind: a.kind, prev: a.mode === 'prev', norecent: true, loadMsg: a.mode === 'prev' ? `${a.label} 미리보기 만드는 중…` : a.kind === 'img' ? '그림을 PDF로 바꾸는 중…' : a.kind === 'hlt' ? '특허 문서(HLT)를 PDF로 바꾸는 중…' : '첨부 여는 중…' };
 }
 
 /* ---------- 메일 옆에 저장: 본문 PDF는 메일과 같은 폴더에, 첨부는 그 안의 '이메일첨부파일' 폴더에 ----------

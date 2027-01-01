@@ -93,7 +93,7 @@ async function takeShared() {
       await c.delete(k);
     }
     const pdfs = es.filter(e => isDocName(e.name) || e.file.type === 'application/pdf');
-    if (!pdfs.length) { toast('공유받은 PDF·메일·그림·HTML이 없습니다'); return; }
+    if (!pdfs.length) { toast('공유받은 PDF·메일·그림·HTML·HLT가 없습니다'); return; }
     openList(panes.find(q => !q.doc && !q.t?.loading) || panes[S.active], pdfs);
   } catch (e) { console.warn(e); toast('공유받은 파일을 열지 못했습니다'); }
 }

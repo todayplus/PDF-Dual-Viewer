@@ -12,13 +12,14 @@ function officeLibs() {   // postal-mime, JSZip, docx-preview, UTIF (+pako): one
 }
 
 const extOf = n => (String(n || '').match(/\.([a-z0-9]{1,8})$/i)?.[1] || '').toLowerCase();
-const KIND_LABEL = { mail: '메일', pdf: 'PDF', img: 'IMG', hwp: 'HWP', doc: 'DOC', ppt: 'PPT', xls: 'XLS', txt: 'TXT', html: 'HTML' };
+const KIND_LABEL = { mail: '메일', pdf: 'PDF', img: 'IMG', hwp: 'HWP', doc: 'DOC', ppt: 'PPT', xls: 'XLS', txt: 'TXT', html: 'HTML', hlt: 'HLT' };
 /* mode: auto = opens as a card as it is (PDF, pictures) · prev = simplified preview · none = save or open in its own program */
 function attKind(name, mime = '') {
   const x = extOf(name), m = String(mime).toLowerCase().split(';')[0].trim();
   if (x === 'pdf' || (!x && m === 'application/pdf')) return { kind: 'pdf', mode: 'auto', label: 'PDF' };
   if (/^(jpe?g|jfif|png|gif|bmp|webp)$/.test(x) || (!x && /^image\/(jpeg|png|gif|bmp|webp)$/.test(m))) return { kind: 'img', mode: 'auto', label: 'IMG' };
   if (/^tiff?$/.test(x) || (!x && m === 'image/tiff')) return { kind: 'img', mode: 'auto', label: 'TIF', tiff: true };
+  if (x === 'hlt') return { kind: 'hlt', mode: 'auto', label: 'HLT' };
   if (x === 'hwpx') return { kind: 'hwp', mode: 'prev', label: 'HWPX' };
   if (/^(docx|docm|dotx)$/.test(x)) return { kind: 'doc', mode: 'prev', label: 'DOCX' };
   if (/^(pptx|ppsx|pptm)$/.test(x)) return { kind: 'ppt', mode: 'prev', label: 'PPTX' };
@@ -534,6 +535,7 @@ async function attachmentPdf(a, meta, onProgress) {
   if (k.kind === 'pdf') return a.bytes;
   meta = { ...meta, id: await contentId('att', a.name, a.bytes) };
   if (k.kind === 'img') return imagePdf(a.bytes, a.name, a.mime, meta);
+  if (k.kind === 'hlt') return hltPdf(a.bytes, meta, onProgress);
   let spec;
   if (k.kind === 'doc') spec = await docxSpec(a.bytes);
   else if (k.kind === 'hwp') spec = await hwpxSpec(a.bytes);
